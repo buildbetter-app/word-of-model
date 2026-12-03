@@ -246,6 +246,7 @@ async function onlineChecks(catalogStub: boolean): Promise<void> {
     const event = { path: req.url, authorized: req.headers.authorization !== undefined };
     secondRequests.push(event);
     record({ scenario: 'recording second origin', surface: 'http', ...event });
+    if (req.method === 'GET' && req.url === '/v1/status') return json(res, 200, CANNED_STATUS);
     json(res, 401, { error: 'auth_required' });
   });
   let readOverride: Handler | undefined;
@@ -326,13 +327,14 @@ async function onlineChecks(catalogStub: boolean): Promise<void> {
   writeConfig({ url: `${main}/` });
   assert.deepEqual(success(await run('configured origin normalizes trailing slash', ['config', 'show'], { env: { WOM_URL: second } })), { contract: 1, url: main });
   assert.deepEqual(success(await run('stored origin sends token', ['whoami'])), CANNED_REPORTER_VIEW);
-  failure(await run('second origin receives no token', ['whoami', '--url', second]), 'auth_required');
-  failure(await run('WOM_URL overrides config without forwarding token', ['whoami'], { env: { WOM_URL: second } }), 'auth_required');
+  failure(await run('missing credentials for URL override', ['whoami', '--url', second]), 'auth_required');
+  failure(await run('missing credentials for WOM_URL override', ['whoami'], { env: { WOM_URL: second } }), 'auth_required');
+  assert.deepEqual(secondRequests, [], 'Missing credentials must stop authenticated calls locally');
   assert.deepEqual(success(await run('flag wins over WOM_URL', ['--url', main, 'whoami'], { env: { WOM_URL: second } })), CANNED_REPORTER_VIEW);
-  assert.deepEqual(secondRequests, [
-    { path: '/v1/reporters/me', authorized: false }, { path: '/v1/reporters/me', authorized: false },
-  ]);
-  result('second origin: observed no Authorization; CLI exit 5 auth_required; explicit URL beats WOM_URL', 'pass');
+  const secondStatus = success(await run('public status for URL override', ['--url', second, 'status'])) as { service: unknown };
+  assert.deepEqual(secondStatus.service, CANNED_STATUS);
+  assert.deepEqual(secondRequests, [{ path: '/v1/status', authorized: false }]);
+  result('origin isolation: public status sends no token, authenticated calls stop locally, and --url beats WOM_URL', 'pass');
 
   assert.deepEqual(success(await run('online status does not send token', ['status'])), {
     contract: 1, version: bundleVersion, catalog_version: catalogVersion, config_path: directory,
@@ -390,9 +392,10 @@ async function onlineChecks(catalogStub: boolean): Promise<void> {
     failure(await run('E11 malformed submit response', submitFlags, client), 'bad_service_response');
   }
   const beforeRedirect = submitted.length;
+  const redirectTargetBefore = secondRequests.length;
   submitOverride = (_, res) => { res.writeHead(302, { Location: `${second}/redirect-target` }).end(); };
   failure(await run('E11 POST redirect refused', submitFlags, client), 'service_unreachable');
-  assert.equal(secondRequests.length, 2);
+  assert.equal(secondRequests.length, redirectTargetBefore);
   assert.equal(submitted.length - beforeRedirect, 1);
   result('E11 CLI via loopback: exit 4 for hostile replies; unknown breakdown id dropped; redirect target untouched', 'pass');
 
