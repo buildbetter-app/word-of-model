@@ -1,0 +1,12 @@
+{
+  "name": "@wom/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/client": "catalog:",
+    "@wom/contract": "workspace:*",
+    "zod": "catalog:"
+  }
+}

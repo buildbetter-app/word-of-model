@@ -1,0 +1,15 @@
+{
+  "name": "@wom/ingest",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@wom/catalog": "workspace:*",
+    "@wom/contract": "workspace:*",
+    "zod": "catalog:"
+  }
+}

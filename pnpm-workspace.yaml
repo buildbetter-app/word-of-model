@@ -1,0 +1,28 @@
+packages:
+  - packages/*
+  - e2e
+
+# Every external dependency of every package is pinned here, once, to an exact
+# version (docs/spec.md section 2.4). Manifests refer to an entry with "catalog:".
+catalog:
+  '@hono/node-server': 2.1.11
+  '@modelcontextprotocol/client': 2.4.0
+  '@modelcontextprotocol/server': 2.4.0
+  '@types/node': 24.19.4
+  commander: 15.1.0
+  esbuild: 0.28.2
+  hono: 4.13.23
+  typescript: 7.0.2
+  zod: 4.6.7
+
+# `pnpm add` may only use a catalog entry, and writes exact versions.
+catalogMode: strict
+saveExact: true
+
+# The install command is `pnpm install --frozen-lockfile --ignore-scripts`, so
+# no dependency script runs. esbuild is the one dependency with an install
+# script. It is denied here, so an install without the flag does not run it
+# either, and does not stop with ERR_PNPM_IGNORED_BUILDS. esbuild works from its
+# platform package without that script.
+allowBuilds:
+  esbuild: false

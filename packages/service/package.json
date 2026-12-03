@@ -1,0 +1,17 @@
+{
+  "name": "@wom/service",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "catalog:",
+    "@wom/catalog": "workspace:*",
+    "@wom/contract": "workspace:*",
+    "hono": "catalog:",
+    "zod": "catalog:"
+  }
+}

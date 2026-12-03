@@ -1,0 +1,21 @@
+{
+  "name": "@wom/cli",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@wom/catalog": "workspace:*",
+    "@wom/contract": "workspace:*",
+    "@wom/mcp": "workspace:*",
+    "@wom/service": "workspace:*",
+    "commander": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "esbuild": "catalog:"
+  }
+}
