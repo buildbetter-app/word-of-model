@@ -1,0 +1,61 @@
+# Self-host Word of Model
+
+Run one `wom serve` process against one persistent SQLite file. The service makes no outbound requests. It does not need a cloud account or a GitHub OAuth app. The shipped bundle contains the catalog, not a database or seed reviews.
+
+## Build and run
+
+Build the bundle from source as in the [quick start](../README.md#quick-start). For local use you can run:
+
+```sh
+node dist/wom.mjs serve --host 127.0.0.1 --port 8787 --db ./wom.sqlite
+```
+
+The first stdout line is a JSON `listening` event with the bound host and port. Check `GET /healthz` on that origin. Clients must configure the origin explicitly; the CLI has none built in.
+
+To use a container, build it locally from the checkout. This example publishes the container only on loopback, with an ephemeral host port:
+
+```sh
+docker build --tag wom-local .
+docker volume create wom-data
+docker run --rm --name wom-local --read-only \
+  --mount type=volume,source=wom-data,target=/data \
+  --publish 127.0.0.1::8787 \
+  --env WOM_PUBLIC_ORIGIN=http://127.0.0.1 \
+  --env WOM_TRUSTED_PROXY_HOPS=0 wom-local
+docker port wom-local 8787/tcp  # Run in another terminal.
+```
+
+Use the host port printed by `docker port` in your explicitly configured client origin. The container runs as `node`; a bind mount in place of the named volume must be writable by that user. Do not run multiple replicas against the same file. Back up the volume, including before upgrades. For an externally reachable instance, put TLS in front, set `WOM_PUBLIC_ORIGIN` to your HTTPS origin, and set `WOM_TRUSTED_PROXY_HOPS` to the number of trusted proxy hops. The proxy must not buffer `text/event-stream`, which legacy MCP clients may receive. Configure the proxy to sanitize forwarded client-address headers; do not rely on a proxy count if clients can bypass that proxy.
+
+## Service settings
+
+Flags override the corresponding environment variables. Invalid settings stop startup with exit code 2 and identify the rejected setting without printing its value.
+
+| Setting | Default | Use |
+| --- | --- | --- |
+| `--host` / `WOM_HOST` | `127.0.0.1` (`0.0.0.0` in the container) | Address to bind. |
+| `--port` / `WOM_PORT` | `8787` | Port to bind; `0` picks a free port. |
+| `--db` / `WOM_DB` | `./wom.sqlite` (`/data/wom.sqlite` in the container) | Writable SQLite database path. |
+| `--snapshot` / `WOM_SNAPSHOT_PATH` | bundled catalog | Optional snapshot file checked at startup. Restart to adopt a new catalog; there is no hot reload. |
+| `WOM_PUBLIC_ORIGIN` | unset | Required when binding off loopback. Only the public hostname and loopback hostnames are accepted as `Host` (except on `/healthz`). |
+| `WOM_TRUSTED_PROXY_HOPS` | unset | Required when binding off loopback. Set `0` for no proxy or `1` to `5` for trusted hops. |
+| `WOM_ALLOWED_ORIGINS` | empty | Comma-separated allow-list for requests that send an `Origin` header. There is no CORS support. |
+| `WOM_REGISTRATION` | `open` | `open` permits anonymous and invited reporters; `invite` requires a code; `closed` disables new registration. |
+| `WOM_MIN_GROUPS` | `5` | Independent trusted groups required for rates (1–10). Keep at least five for public use. |
+| `WOM_ANON_DAILY_REVIEW_CAP` | `5000` | Global anonymous write cap per UTC day (0–1,000,000). |
+| `WOM_REVIEWS_CACHE_TTL_S` | `60` | Seconds to cache public aggregates (0–3600). `mine` is never cached. |
+
+Both public origin and proxy hops must be set in the container. An unset `WOM_PUBLIC_ORIGIN` exits 2. See the [HTTP contract](spec.md#4-http-api) for routes, limits, and cache rules.
+
+## Operate the service
+
+The admin commands open the database directly. Run them on the service host, or use `docker exec wom-local node /app/wom.mjs admin …` for the container. There is no admin HTTP API.
+
+```sh
+node dist/wom.mjs admin --db ./wom.sqlite invite create --group my-team --uses 5
+node dist/wom.mjs admin --db ./wom.sqlite invite list
+node dist/wom.mjs admin --db ./wom.sqlite reporter list
+node dist/wom.mjs admin --db ./wom.sqlite backup ./wom-backup.sqlite
+```
+
+An invite code is printed once. Give it only to the intended reporter. A group's reporters share one vote in public aggregates. To revoke a reporter, use `wom admin reporter revoke <reporter_id>`; its reviews no longer count when aggregates are recomputed. Use `wom admin reporter set-group <reporter_id> <slug>` to reassign a group or `none` to remove that assignment. Take database backups with `wom admin backup` rather than copying a live database file without its WAL. To restore, stop the service, keep the old files separately, restore a consistent backup, then restart.

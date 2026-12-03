@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  BenchmarksOutput, ErrorBody, Health, LookupOutput, Snapshot, StatusOutput, TOOL_NAMES, VOCAB, VocabOutput,
+} from '@wom/contract';
+import { FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
+import { cliError, cliOK, cliValue, FULL, FULL_FLAGS, httpValue, MODEL, readReviews } from '../support/data.ts';
+import { http } from '../support/http.ts';
+import { assertServerInfo, assertToolList, object, REQUEST_OPTIONS, stdio, toolOutput } from '../support/mcp.ts';
+import { cli, service } from '../support/process.ts';
+import type { Sandbox } from '../support/process.ts';
+import { ROOT } from '../support/transcript.ts';
+
+const benchmarkFlags = ['benchmarks', '--model', MODEL];
+const reviewsPath = `/v1/reviews?model=${encodeURIComponent(MODEL)}`;
+const preload = fileURLToPath(new URL('../support/no-network.mjs', import.meta.url));
+
+const hits = (value: LookupOutput) => value.matches.map((match) => [
+  match.kind === 'model' ? match.model.id : match.harness.id, match.matched_by,
+]);
+
+export async function e1(box: Sandbox): Promise<void> {
+  const attempts = join(box.path, 'network-attempts');
+  writeFileSync(attempts, '');
+  const run = (...argv: string[]) => cli(box, argv, { preload, env: { E2E_NETWORK_LOG: attempts } });
+  for (const [query, id, by] of [
+    ['one-1', MODEL, 'normalized'], ['alpha/one-1-20250101', MODEL, 'alias'],
+    ['beta/two-0', 'beta/two-1', 'redirect'], ['hone', 'h-one', 'alias'],
+  ]) {
+    assert(query);
+    const result = cliOK(await run('lookup', query), LookupOutput);
+    assert.equal(result.status, 'resolved');
+    assert.deepEqual(hits(result), [[id, by]]);
+  }
+  for (const [flags, expected] of [
+    [['--kind', 'model'], [[MODEL, 'partial'], ['alpha/one-2', 'partial']]],
+    [[], [[MODEL, 'partial'], ['alpha/one-2', 'partial'], ['h-one', 'partial']]],
+  ] as const) {
+    const result = cliOK(await run('lookup', 'one', ...flags), LookupOutput);
+    assert.equal(result.status, 'ambiguous');
+    assert.deepEqual(hits(result), expected);
+  }
+  const absent = cliOK(await run('lookup', 'zzz'), LookupOutput, 6);
+  assert.equal(absent.status, 'not_found');
+  assert.deepEqual(absent.matches, []);
+  const benchmarks = cliOK(await run(...benchmarkFlags), BenchmarksOutput);
+  assert.deepEqual(benchmarks.results.map((result) => [result.benchmark_version, result.score, result.rank, result.of]), [
+    ['1.0.0', 60, 2, 3], ['0.9.0', 55, 1, 1],
+  ]);
+  assert.deepEqual(benchmarks.link_outs.map((result) => result.benchmark), ['bench-b']);
+  assert.deepEqual(cliOK(await run('vocab'), VocabOutput), VOCAB);
+  const status = object(cliValue(await run('status')));
+  assert.equal(status.url_configured, false);
+  assert.equal(status.token_stored, false);
+  assert.equal(status.service, null);
+  assert.equal(status.catalog_version, FIXTURE_SNAPSHOT.catalog_version);
+  assert.deepEqual(cliValue(await run('config', 'show')), { contract: 1, url: null });
+  cliError(await run('reviews', '--model', MODEL), 'service_not_configured');
+  cliError(await run('submit', ...FULL_FLAGS), 'service_not_configured');
+  assert.equal(readFileSync(attempts, 'utf8'), '', 'Offline commands must not attempt networking');
+}
+
+export async function e2(box: Sandbox): Promise<void> {
+  const client = await stdio(box);
+  assertServerInfo(client);
+  assertToolList(await client.listTools(undefined, REQUEST_OPTIONS));
+  const readOnly = await stdio(box, { readOnly: true });
+  assertToolList(await readOnly.listTools(undefined, REQUEST_OPTIONS), true);
+  await readOnly.close();
+  const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args }, REQUEST_OPTIONS);
+  assert.deepEqual(toolOutput(await call(TOOL_NAMES[0]!, { query: 'one-1' }), LookupOutput),
+    cliOK(await cli(box, ['lookup', 'one-1']), LookupOutput));
+  assert.deepEqual(toolOutput(await call(TOOL_NAMES[1]!, { model: MODEL }), BenchmarksOutput),
+    cliOK(await cli(box, benchmarkFlags), BenchmarksOutput));
+  assert.deepEqual(toolOutput(await call(TOOL_NAMES[2]!, { model: MODEL }), ErrorBody, 'service_not_configured'),
+    { error: 'service_not_configured' });
+  assert.deepEqual(toolOutput(await call(TOOL_NAMES[3]!, FULL), ErrorBody, 'service_not_configured'),
+    { error: 'service_not_configured' });
+  await client.close();
+}
+
+export async function e3(box: Sandbox): Promise<void> {
+  const server = await service(box);
+  assert.deepEqual(httpValue(await http(box, server.origin, '/healthz'), 200, Health), { ok: true });
+  const status = httpValue(await http(box, server.origin, '/v1/status'), 200, StatusOutput);
+  assert.deepEqual([status.registration, status.identity_modes, status.min_groups], ['open', ['anonymous', 'invite'], 5]);
+  for (const path of ['/v1/snapshot', '/v1/vocab']) {
+    const reply = await http(box, server.origin, path);
+    assert.equal(reply.headers['cache-control'], 'public, max-age=3600');
+    assert.match(reply.headers.etag ?? '', /^"[0-9a-f]{64}"$/);
+    if (path.endsWith('snapshot')) assert.deepEqual(httpValue(reply, 200, Snapshot), FIXTURE_SNAPSHOT);
+    else assert.deepEqual(httpValue(reply, 200, VocabOutput), VOCAB);
+  }
+  const result = await readReviews(box, server, reviewsPath);
+  assert.equal(result.scope, 'all');
+  const { evidence, groups, reviews, stats } = result.summary;
+  assert.deepEqual({ evidence, groups, reviews, stats }, { evidence: 'none', groups: '0', reviews: '0', stats: null });
+  assert.deepEqual(result.breakdown, []);
+}
+
+export function realSnapshot(): Snapshot {
+  return Snapshot.parse(JSON.parse(readFileSync(join(ROOT, 'catalog', 'snapshot.json'), 'utf8')));
+}
+
+export async function e14(box: Sandbox): Promise<void> {
+  const snapshot = realSnapshot();
+  const first = snapshot.models[0];
+  assert(first, 'Real snapshot must contain models');
+  const lookup = cliOK(await cli(box, ['lookup', first.id]), LookupOutput);
+  assert.equal(lookup.status, 'resolved');
+  assert.deepEqual(hits(lookup), [[first.id, 'id']]);
+  const benchmarks = cliOK(await cli(box, ['benchmarks', '--benchmark', 'terminal-bench']), BenchmarksOutput);
+  assert(benchmarks.results.length > 0);
+  assert(benchmarks.results.every((row) => row.benchmark === 'terminal-bench'));
+  const server = await service(box);
+  assert.deepEqual(httpValue(await http(box, server.origin, '/v1/snapshot'), 200, Snapshot), snapshot);
+}

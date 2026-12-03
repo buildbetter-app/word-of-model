@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/dist
+**/.pnpm-store
+**/.cache
+**/artifacts
+**/coverage
+**/.env*
+**/*.sqlite
+**/*.sqlite-*
+**/*.tgz
