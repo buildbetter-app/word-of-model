@@ -3,16 +3,11 @@ import { open } from 'node:fs/promises';
 import { IngestError, fail, type IngestCode } from './shared.ts';
 
 export const MODELS_DEV_URL = new URL('https://models.dev/api.json');
-const TERMINAL_GIT_URL = 'https://github.com/harbor-framework/terminal-bench';
+export const TERMINAL_GIT_URL = 'https://github.com/harbor-framework/terminal-bench.git';
 const COMMIT = /^[0-9a-f]{40}$/;
-const TIMEOUT_MS = 60_000;
+export const TIMEOUT_MS = 60_000;
 export const MODELS_MAX_BYTES = 32 * 1024 * 1024;
 export const ARCHIVE_MAX_BYTES = 64 * 1024 * 1024;
-
-export function terminalArchiveUrl(revision: string): URL {
-  if (!COMMIT.test(revision)) fail('terminal_revision');
-  return new URL(`https://codeload.github.com/harbor-framework/terminal-bench/tar.gz/${revision}`);
-}
 
 export function readTerminalRevision(value: string): string {
   const revision = value.endsWith('\n') ? value.slice(0, -1) : value;
@@ -21,10 +16,7 @@ export function readTerminalRevision(value: string): string {
 }
 
 export async function download(url: URL, destination: string, maxBytes: number, fetcher = fetch): Promise<void> {
-  if (url.href !== 'https://models.dev/api.json' &&
-      !/^https:\/\/codeload\.github\.com\/harbor-framework\/terminal-bench\/tar\.gz\/[0-9a-f]{40}$/.test(url.href)) {
-    fail('download_failed');
-  }
+  if (url.href !== 'https://models.dev/api.json') fail('download_failed');
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
     const response = await fetcher(url, { redirect: 'error', signal });
@@ -60,11 +52,13 @@ export async function download(url: URL, destination: string, maxBytes: number, 
 
 /** Never inherit credential helpers, shell overrides, locale, or TAR_OPTIONS. */
 export function runCommand(
-  program: 'git' | 'tar', args: string[], options: { cwd?: string; input?: string; maxBuffer: number; code: IngestCode },
+  program: 'git' | 'tar', args: string[], options: {
+    cwd?: string; input?: string | Buffer; maxBuffer: number; code: IngestCode; timeout?: number;
+  },
 ): Buffer {
   const result = spawnSync(program, args, {
-    cwd: options.cwd, input: options.input, encoding: 'buffer', maxBuffer: options.maxBuffer,
-    timeout: TIMEOUT_MS, killSignal: 'SIGKILL', stdio: ['pipe', 'pipe', 'pipe'],
+    cwd: options.cwd, input: options.input, maxBuffer: options.maxBuffer,
+    timeout: options.timeout ?? TIMEOUT_MS, killSignal: 'SIGKILL', stdio: ['pipe', 'pipe', 'pipe'],
     env: { PATH: process.env.PATH, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' },
   });
   if (result.error !== undefined || result.status !== 0) fail(options.code);

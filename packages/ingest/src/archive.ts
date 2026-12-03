@@ -6,7 +6,7 @@ import { ARCHIVE_MAX_BYTES, runCommand } from './sources.ts';
 import type { Submission } from './terminal-bench.ts';
 
 export const SUBMISSION_MAX_BYTES = 1024 * 1024;
-const SUBMISSION_MAX_FILES = 2000;
+export const SUBMISSION_MAX_FILES = 2000;
 const COMMAND_MAX_MS = 60_000;
 
 // GNU tar in C locale, with C-quoted member names. Do not decode escapes or use

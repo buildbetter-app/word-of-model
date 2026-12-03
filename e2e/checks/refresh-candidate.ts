@@ -2,14 +2,23 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ModelId, lintModelSlug } from '@wom/contract';
 
-// 11.3 defines the proposal rows, not a JSON envelope. Accept the row array or a
-// named proposals/candidates array; fail closed rather than assuming zero on an unknown format.
+// Section 11.3 defines one array of proposal rows.
 const raw: unknown = JSON.parse(readFileSync('.cache/wom/proposals.json', 'utf8'));
-const envelope = raw !== null && typeof raw === 'object' ? raw as Record<string, unknown> : {};
-const rows: unknown = Array.isArray(raw) ? raw : envelope.proposals ?? envelope.candidates;
-assert(Array.isArray(rows), 'Unrecognized catalog proposal format');
-for (const row of rows) {
-  const result = ModelId.safeParse(row?.id);
-  assert(result.success && lintModelSlug(result.data.split('/')[1]!).ok, 'Invalid proposed model id');
+function validId(value: unknown): value is string {
+  const result = ModelId.safeParse(value);
+  return result.success && lintModelSlug(result.data.split('/')[1]!).ok;
 }
-process.stdout.write(`${rows.length}\n`);
+
+const allowedFlags = new Set(['no_digit', 'deprecated', 'single_segment']);
+assert(Array.isArray(raw), 'Unrecognized catalog proposal format');
+for (const item of raw as unknown[]) {
+  assert(item !== null && typeof item === 'object' && !Array.isArray(item), 'Invalid catalog proposal row');
+  const row = item as Record<string, unknown>;
+  assert(Object.keys(row).length === 3 && ['id', 'aliases', 'flags'].every(key => Object.hasOwn(row, key)), 'Invalid catalog proposal fields');
+  const { id, aliases, flags } = row;
+  assert(validId(id), 'Invalid proposed model id');
+  const lab = id.split('/')[0];
+  assert(Array.isArray(aliases) && (aliases as unknown[]).every(alias => validId(alias) && alias.split('/')[0] === lab), 'Invalid proposed aliases');
+  assert(Array.isArray(flags) && (flags as unknown[]).every(flag => typeof flag === 'string' && allowedFlags.has(flag)), 'Invalid proposal flags');
+}
+process.stdout.write(`${raw.length}\n`);

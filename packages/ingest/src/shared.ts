@@ -4,9 +4,9 @@ export type IngestCode =
   | 'invalid_command' | 'internal' | 'download_failed' | 'download_limit'
   | 'models_json' | 'models_provider' | 'models_forbidden_key' | 'models_missing_facts'
   | 'models_mass_withdrawal' | 'models_missing_previous_status'
-  | 'terminal_revision' | 'terminal_archive' | 'terminal_file_limit' | 'terminal_malformed_limit' | 'terminal_benchmark'
+  | 'terminal_revision' | 'terminal_git' | 'terminal_archive' | 'terminal_file_limit' | 'terminal_malformed_limit' | 'terminal_benchmark'
   | 'registry_shape' | 'registry_identity' | 'registry_model_slug' | 'registry_redirect' | 'registry_append_only'
-  | 'registry_harness' | 'registry_benchmark' | 'registry_source_alias' | 'registry_base'
+  | 'registry_harness' | 'registry_benchmark' | 'registry_source_alias' | 'registry_base' | 'registry_base_missing'
   | 'snapshot_schema' | 'snapshot_registry' | 'catalog_version_limit';
 
 export class IngestError extends Error {

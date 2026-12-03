@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readSubmissions, SUBMISSION_MAX_BYTES } from '../src/archive.ts';
-import { download, resolveTerminalRevision, terminalArchiveUrl } from '../src/sources.ts';
+import { ARCHIVE_MAX_BYTES, download, MODELS_DEV_URL, resolveTerminalRevision, runCommand, TERMINAL_GIT_URL } from '../src/sources.ts';
+import { readGitSubmissions } from '../src/terminal-git.ts';
 import { collectTerminalResults, type Submission } from '../src/terminal-bench.ts';
 import { collectModelFacts } from '../src/models-dev.ts';
 import { assembleSnapshot } from '../src/snapshot.ts';
@@ -28,7 +29,7 @@ test('T1 — git, HTTP, byte limit and tar failures abort', async () => {
   try {
     assert.throws(() => resolveTerminalRevision(dir, () => { throw new Error(MARKER); }), { code: 'terminal_revision' });
     assert.throws(() => resolveTerminalRevision(dir, () => Buffer.from('not-a-revision')), { code: 'terminal_revision' });
-    const url = terminalArchiveUrl(COMMIT);
+    const url = MODELS_DEV_URL;
     await assert.rejects(download(url, join(dir, 'not-found'), 16, async () => new Response('', { status: 503 })),
       { code: 'download_failed' });
     await assert.rejects(download(url, join(dir, 'too-big'), 16, async () => new Response('', { headers: { 'content-length': '17' } })),
@@ -63,6 +64,64 @@ test('T2 — safe tar extraction filters by path, type and size, with a hard ent
     for (let i = 0; i <= 2000; i++) writeFileSync(join(submissions, `entry-${i}.json`), '{}');
     pack();
     await assert.rejects(readSubmissions(archive, join(dir, 'capped')), { code: 'terminal_file_limit' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('T1/T2 — Git transport pins the tree and requests only direct regular JSON blobs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wom-git-test-'));
+  try {
+    const source = join(dir, 'source');
+    mkdirSync(source);
+    const git = (args: string[], input?: Buffer | string) => runCommand('git', args, {
+      cwd: source, input, maxBuffer: SUBMISSION_MAX_BYTES * 2, code: 'terminal_git',
+    });
+    git(['init', '--quiet', '--bare', '--object-format=sha1', '--template=', '.']);
+    const blob = (data: string | Buffer) => git(['hash-object', '-w', '--stdin'], data).toString('ascii').trim();
+    const tree = (entries: string[]) => git(['mktree'], `${entries.join('\n')}\n`).toString('ascii').trim();
+    const good = blob('{}');
+    const oversized = blob(Buffer.alloc(SUBMISSION_MAX_BYTES + 1));
+    const excluded = blob(MARKER);
+    const nested = tree([`100644 blob ${excluded}\tnested.json`]);
+    const submissions = tree([`100644 blob ${good}\tgood.json`, `100644 blob ${oversized}\tlarge.json`,
+      `120000 blob ${excluded}\tlink.json`, `040000 tree ${nested}\tnested`]);
+    const leaderboard = tree([`040000 tree ${submissions}\tsubmissions`, `100644 blob ${excluded}\toutside.json`]);
+    const root = tree([`040000 tree ${leaderboard}\tleaderboard`]);
+    const commit = git(['-c', 'user.name=Synthetic', '-c', 'user.email=synthetic@example.invalid',
+      'commit-tree', root, '-m', 'Synthetic submissions']).toString('ascii').trim();
+    const pack = (ids: string[]) => git(['pack-objects', '--stdout'], `${ids.join('\n')}\n`);
+    const pkt = (data: Buffer) => Buffer.concat([Buffer.from((data.length + 4).toString(16).padStart(4, '0')), data]);
+    const response = (data: Buffer, shallow = false) => new Response(Uint8Array.from(Buffer.concat([
+      ...(shallow ? [pkt(Buffer.from('shallow-info\n')), pkt(Buffer.from(`shallow ${commit}`)), Buffer.from('0001')] : []),
+      pkt(Buffer.from('packfile\n')), pkt(Buffer.concat([Buffer.from([1]), data])), Buffer.from('0000'),
+    ])), { headers: { 'content-type': 'application/x-git-upload-pack-result' } });
+    const fetchFixture = (overLimit: boolean): typeof fetch => async (url, options) => {
+      assert.equal(String(url), `${TERMINAL_GIT_URL}/git-upload-pack`);
+      assert.equal(options?.redirect, 'error');
+      const body = String(options?.body);
+      if (body.includes('filter blob:none')) {
+        assert(body.includes(`want ${commit}\n`));
+        return response(pack([commit, root, leaderboard, submissions, nested]), true);
+      }
+      assert(body.includes(`want ${good}\n`) && body.includes(`want ${oversized}\n`));
+      assert(!body.includes(excluded));
+      if (overLimit) return new Response('', { headers: {
+        'content-type': 'application/x-git-upload-pack-result', 'content-length': String(ARCHIVE_MAX_BYTES),
+      } });
+      return response(pack([good, oversized]));
+    };
+    const bare = join(dir, 'bare');
+    const extracted = join(dir, 'extracted');
+    mkdirSync(bare);
+    const result = await readGitSubmissions(commit, bare, extracted, fetchFixture(false));
+    assert.deepEqual(readdirSync(extracted), ['good.json']);
+    assert.deepEqual([...result.files], [{ name: 'good.json', bytes: Buffer.from('{}') }]);
+    assert.deepEqual(result.rejected, new Map([['archive_file_limit', 1], ['archive_not_regular', 1], ['archive_path', 1]]));
+
+    const overLimit = join(dir, 'over-limit');
+    mkdirSync(overLimit);
+    await assert.rejects(readGitSubmissions(commit, overLimit, join(dir, 'unused'), fetchFixture(true)), { code: 'download_limit' });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

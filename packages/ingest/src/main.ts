@@ -8,9 +8,10 @@ import { collectModelFacts, decodeModelFeed, proposeModels } from './models-dev.
 import { REGISTRY_FILES, checkAppendOnly, checkSnapshotRegistry, validateRegistry, type Registry } from './registry.ts';
 import { makeReport } from './report.ts';
 import { assembleSnapshot, nextVersion, substantiveChange } from './snapshot.ts';
-import { ARCHIVE_MAX_BYTES, MODELS_DEV_URL, MODELS_MAX_BYTES, download, readTerminalRevision, resolveTerminalRevision, runCommand, terminalArchiveUrl } from './sources.ts';
+import { ARCHIVE_MAX_BYTES, MODELS_DEV_URL, MODELS_MAX_BYTES, download, readTerminalRevision, resolveTerminalRevision, runCommand } from './sources.ts';
 import { IngestError, decodeJson, fail, jsonText, sha256, type IngestCode } from './shared.ts';
 import { collectTerminalResults } from './terminal-bench.ts';
+import { readGitSubmissions } from './terminal-git.ts';
 
 const registryPath = (name: (typeof REGISTRY_FILES)[number]): string => `catalog/registry/${name}.json`;
 
@@ -35,6 +36,7 @@ function baseRegistry(root: string): Registry | null {
   const code = 'registry_base';
   const options = { cwd: root, maxBuffer, code } as const;
   const origin = 'refs/remotes/origin/main';
+  runCommand('git', ['show-ref', '--verify', '--quiet', origin], { ...options, code: 'registry_base_missing' });
   const paths = new Set(runCommand('git', ['ls-tree', '-rz', '--name-only', origin, '--', 'catalog/registry/'], options)
     .toString('utf8').split('\0').filter(Boolean));
   if (!REGISTRY_FILES.some(name => paths.has(registryPath(name)))) return null;
@@ -111,9 +113,7 @@ export async function run(args: string[], root = process.cwd()): Promise<unknown
     const terminalRevision = offline === undefined ? resolveTerminalRevision(terminalDirectory) :
       readTerminalRevision(readLocal(join(offline, 'terminal-bench.revision'), 128, 'terminal_revision').toString('utf8'));
     const archive = join(terminalDirectory, 'submissions.tar.gz');
-    if (offline === undefined) {
-      await download(terminalArchiveUrl(terminalRevision), archive, ARCHIVE_MAX_BYTES);
-    } else {
+    if (offline !== undefined) {
       const source = join(offline, 'terminal-bench.tar.gz');
       const stat = lstatSync(source);
       if (!stat.isFile() || stat.size > ARCHIVE_MAX_BYTES) fail('terminal_archive');
@@ -124,7 +124,8 @@ export async function run(args: string[], root = process.cwd()): Promise<unknown
     const rawStage = mkdtempSync(join(rawCache, '.staged-'));
     try {
       const directory = join(rawStage, 'submissions');
-      const extracted = await readSubmissions(archive, directory);
+      const extracted = offline === undefined ? await readGitSubmissions(terminalRevision, terminalDirectory, directory) :
+        await readSubmissions(archive, directory);
       const terminal = collectTerminalResults(extracted.files, registry, extracted);
       const day = IsoDate.safeParse(new Date().toISOString().slice(0, 10));
       if (!day.success) fail('internal');
