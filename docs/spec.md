@@ -87,7 +87,7 @@ word-of-model/
   SECURITY.md                       E
   THIRD_PARTY_NOTICES.md            E
   Dockerfile  .dockerignore         E
-  .github/CODEOWNERS                E
+  .github/CODEOWNERS                -   owner-maintained (exists: every path requires the owner's review); no slice edits it
   .github/workflows/ci.yml          E
   .github/workflows/refresh.yml     E
   .github/workflows/release.yml     E
@@ -1854,7 +1854,7 @@ F merges first and alone. A to E then run in parallel in disjoint directories. E
 | --- | --- |
 | Goal | Proof, and everything needed to run it in CI and in a container. |
 | Inputs | Contract; the bundle; sections 12 and 13. |
-| Outputs | `e2e/`: the process harness, transcript writer, recording and hostile service stubs, the no-network preload, the leaf walker, scenarios E1 to E15, `checks/bundle.ts`. `Dockerfile`, `.dockerignore`, the three workflows, `CODEOWNERS`, `THIRD_PARTY_NOTICES.md`, `README.md`, `SECURITY.md`, `docs/self-hosting.md`, `docs/agents.md`. |
+| Outputs | `e2e/`: the process harness, transcript writer, recording and hostile service stubs, the no-network preload, the leaf walker, scenarios E1 to E15, `checks/bundle.ts`. `Dockerfile`, `.dockerignore`, the three workflows, `THIRD_PARTY_NOTICES.md`, `README.md`, `SECURITY.md`, `docs/self-hosting.md`, `docs/agents.md`. |
 | Done when | `pnpm e2e` passes E1 to E14 locally against the built bundles and writes the artifact of 12.4; `pnpm check:bundle` passes; CI runs the gate of 12.5 including E15 and uploads the artifact; `refresh.yml` has run once by manual dispatch and either opened a pull request or stopped at "no change"; no document contains an `npx` or `npm install` line for `wom` or `word-of-model`. |
 
 ### 15.3 Rules for the parallel phase
