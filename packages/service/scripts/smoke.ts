@@ -1,0 +1,464 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  BenchmarksOutput, Health, LookupOutput, Registered, ReporterDeleted, ReporterView, ReviewsOutput,
+  Snapshot, StatusOutput, SubmitOutput, TokenRotated, VOCAB, VocabOutput, WomError,
+} from '@wom/contract';
+import type { ReviewInput } from '@wom/contract';
+import { CANNED_BENCHMARKS, CANNED_LOOKUP, CANNED_STATUS, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
+import { admin, openStore } from '../src/index.ts';
+import type { Store } from '../src/index.ts';
+import { CLOCK, DAY, error, note, redact, transcript, withService } from './smoke-http.ts';
+import type { SmokeService } from './smoke-http.ts';
+
+const summaryUrl = '/v1/reviews?model=alpha/one-1';
+const privateUrl = '/v1/reviews?mine=true';
+const reporterUrl = '/v1/reporters';
+const me = `${reporterUrl}/me`;
+const reviewUrl = '/v1/reviews';
+const base = { model_id: 'alpha/one-1', harness_id: 'h-one', effort: 'high', task_type: 'fix_bug', task_size: 's' } as const;
+const full: ReviewInput = {
+  ...base, finished: 'full', checks: ['tests_run'], first_pass: true, review_rounds: 0,
+  retries: 0, redone_by_other: false, merge_state: 'merged', failure_modes: [],
+};
+const none: ReviewInput = {
+  ...base, finished: 'none', checks: [], first_pass: null, review_rounds: 0,
+  retries: 1, redone_by_other: true, merge_state: 'rejected', failure_modes: ['incomplete'],
+};
+const infra: ReviewInput = {
+  ...none, retries: 0, redone_by_other: false, merge_state: 'not_applicable', failure_modes: ['harness_failure'],
+};
+const cacheOff = { WOM_REVIEWS_CACHE_TTL_S: '0' };
+
+function withStore<T>(path: string, run: (store: Store) => T): T {
+  const store = openStore(path);
+  try { return run(store); } finally { store.close(); }
+}
+
+function sql(path: string, query: string, ...args: string[]) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try { return db.prepare(query).all(...args).map((row) => ({ ...row })); } finally { db.close(); }
+}
+
+function hash(text: string) { return createHash('sha256').update(text).digest('hex'); }
+
+async function register(s: SmokeService, inviteCode?: string): Promise<Registered> {
+  const res = await s.http('POST', reporterUrl, { data: inviteCode === undefined ? {} : { invite_code: inviteCode } });
+  assert.equal(res.status, 201);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  return Registered.parse(res.body);
+}
+
+async function view(s: SmokeService, token: string): Promise<ReporterView> {
+  const res = await s.http('GET', me, { token });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  return ReporterView.parse(res.body);
+}
+
+async function submit(s: SmokeService, token: string, data: ReviewInput, status = 201, key?: string): Promise<SubmitOutput> {
+  const res = await s.http('POST', reviewUrl, { data, token, headers: key === undefined ? {} : { 'idempotency-key': key } });
+  assert.equal(res.status, status);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  return SubmitOutput.parse(res.body);
+}
+
+async function reviews(s: SmokeService, path = summaryUrl, token?: string): Promise<ReviewsOutput> {
+  const res = await s.http('GET', path, { token });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['cache-control'], token === undefined ? 'public, max-age=60' : 'no-store');
+  return ReviewsOutput.parse(res.body);
+}
+
+function invite(db: string, group: string, uses = 1): string {
+  return withStore(db, (store) => admin.createInvite(store, group, uses)).code;
+}
+
+async function teams(db: string, s: SmokeService) {
+  const code = invite(db, 'ga', 2);
+  const codes = ['gb', 'gc', 'gd', 'ge'].map((group) => invite(db, group));
+  const [a1, a2] = await Promise.all([register(s, code), register(s, code)]);
+  error(await s.http('POST', reporterUrl, { data: { invite_code: code } }), 403, 'invalid_invite');
+  const b = await register(s, codes[0]!);
+  const c = await register(s, codes[1]!);
+  const d = await register(s, codes[2]!);
+  const e = await register(s, codes[3]!);
+  const n = await register(s);
+  return { a1, a2, b, c, d, e, n, codes: [code, ...codes] };
+}
+
+async function launch(db: string): Promise<void> {
+  await withService('E3', db, async (s) => {
+    const health = await s.http('GET', '/healthz');
+    assert.equal(health.status, 200);
+    assert.deepEqual(Health.parse(health.body), { ok: true });
+    const status = await s.http('GET', '/v1/status', { token: 'smoke-marker7' });
+    assert.equal(status.headers['cache-control'], 'no-store');
+    assert.deepEqual(StatusOutput.parse(status.body), CANNED_STATUS);
+    const snapshot = await s.http('GET', '/v1/snapshot');
+    assert.deepEqual(Snapshot.parse(snapshot.body), FIXTURE_SNAPSHOT);
+    assert.equal(snapshot.headers.etag, `"${hash(snapshot.text)}"`);
+    assert.equal(snapshot.headers['cache-control'], 'public, max-age=3600');
+    const vocab = await s.http('GET', '/v1/vocab');
+    assert.deepEqual(VocabOutput.parse(vocab.body), VOCAB);
+    assert.equal(vocab.headers.etag, `"${hash(vocab.text)}"`);
+    assert.equal(vocab.headers['cache-control'], 'public, max-age=3600');
+    const lookup = await s.http('GET', '/v1/lookup?q=one-1');
+    assert.deepEqual(LookupOutput.parse(lookup.body), CANNED_LOOKUP);
+    const benchmarks = await s.http('GET', '/v1/benchmarks?model=alpha/one-1');
+    assert.deepEqual(BenchmarksOutput.parse(benchmarks.body), CANNED_BENCHMARKS);
+    const empty = await reviews(s);
+    assert.deepEqual(empty.summary, {
+      model: 'alpha/one-1', harness: null, effort: null, task_type: null, evidence: 'none', groups: '0',
+      reviews: '0', unverified_reviews: '0', own_reviews: null, stats: null,
+    });
+    assert.deepEqual(empty.breakdown, []);
+    assert.deepEqual(sql(db, "SELECT value FROM meta WHERE key = 'schema_version'"), [{ value: '1' }]);
+    assert.deepEqual(sql(db, 'PRAGMA journal_mode'), [{ journal_mode: 'wal' }]);
+    note('E3', 'listening first; SQLite WAL migration 001, fixture, vocab ETags and empty launch verified');
+  });
+}
+
+async function identity(db: string): Promise<void> {
+  await withService('E4', db, async (s) => {
+    const { a1, a2, b, c, d, e, n, codes } = await teams(db, s);
+    const roster = withStore(db, (store) => admin.listReporters(store));
+    assert.equal(roster.length, 7);
+    assert.equal(roster.find((row) => row.reporter_id === a1.reporter_id)?.group, 'ga');
+    assert.equal(roster.find((row) => row.reporter_id === a2.reporter_id)?.group, 'ga');
+    assert.equal(roster.find((row) => row.reporter_id === n.reporter_id)?.group, null);
+    assert.ok(withStore(db, (store) => admin.listInvites(store)).every((row) => row.uses_left === 0));
+    for (const reporter of [a1, a2, b, c, d, e, n]) {
+      assert.deepEqual(await view(s, reporter.token), {
+        contract: 1, reporter_id: reporter.reporter_id, identity: reporter === n ? 'anonymous' : 'invite',
+        stratum: reporter === n ? 'anonymous' : 'trusted', reviews: 0, created_on: DAY,
+      });
+    }
+    const response = await s.http('POST', `${me}/token`, { token: a1.token, data: {} });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    const rotated = TokenRotated.parse(response.body);
+    assert.equal(rotated.reporter_id, a1.reporter_id);
+    assert.notEqual(rotated.token, a1.token);
+    error(await s.http('GET', me, { token: a1.token }), 401, 'invalid_token');
+    assert.equal((await view(s, rotated.token)).reporter_id, a1.reporter_id);
+    assert.deepEqual(sql(db, 'SELECT token_hash FROM reporters WHERE id = ?', a1.reporter_id), [{ token_hash: hash(rotated.token) }]);
+    const onDisk = sql(db, 'SELECT code_hash FROM invites ORDER BY code_hash').map((row) => row.code_hash);
+    assert.deepEqual(onDisk, codes.map(hash).sort());
+    note('E4', 'seven registrations, atomic invite exhaustion, identity, rotation and token/code hashes verified');
+  });
+}
+
+async function registrationModes(db: string): Promise<void> {
+  const code = invite(db, 'ga', 2);
+  await withService('E4', db, async (s) => {
+    const status = StatusOutput.parse((await s.http('GET', '/v1/status')).body);
+    assert.equal(status.registration, 'closed');
+    assert.deepEqual(status.identity_modes, []);
+    error(await s.http('POST', reporterUrl, { data: {} }), 403, 'registration_closed');
+    error(await s.http('POST', reporterUrl, { data: { invite_code: code } }), 403, 'registration_closed');
+    assert.equal(withStore(db, (store) => admin.listInvites(store))[0]?.uses_left, 2);
+  }, { env: { WOM_REGISTRATION: 'closed' } });
+  await withService('E4', db, async (s) => {
+    const status = StatusOutput.parse((await s.http('GET', '/v1/status')).body);
+    assert.equal(status.registration, 'invite');
+    assert.deepEqual(status.identity_modes, ['invite']);
+    error(await s.http('POST', reporterUrl, { data: {} }), 403, 'invite_required');
+    assert.equal((await register(s, code)).stratum, 'trusted');
+  }, { env: { WOM_REGISTRATION: 'invite' } });
+  await withService('E4', db, async (s) => {
+    const n = await register(s);
+    const n2 = await register(s);
+    const trusted = await register(s, code);
+    await submit(s, n.token, full);
+    error(await s.http('POST', reviewUrl, { token: n2.token, data: full }), 429, 'rate_limited');
+    assert.equal((await view(s, n2.token)).reviews, 0);
+    await submit(s, trusted.token, full);
+    note('E4', 'closed and invite registration modes and global anonymous review cap verified');
+  }, { env: { WOM_ANON_DAILY_REVIEW_CAP: '1' } });
+}
+
+async function replacement(db: string): Promise<void> {
+  let durable: { a: Registered; target: string } | undefined;
+  await withService('E5', db, async (s) => {
+    const a = await register(s, invite(db, 'ga'));
+    const b = await register(s, invite(db, 'gb'));
+    const added = await submit(s, a.token, full);
+    assert.equal(added.revision, 1);
+    assert.equal(added.stratum, 'trusted');
+    assert.equal(added.updatable_until, '2026-03-02');
+    const replace = { ...full, review_id: added.review_id, model_id: 'alpha/one-1-20250101', harness_id: 'hone' };
+    const second = await submit(s, a.token, replace, 200);
+    assert.equal(second.revision, 2);
+    assert.equal((await view(s, a.token)).reviews, 1);
+    error(await s.http('POST', reviewUrl, { token: b.token, data: replace }), 404, 'unknown_review');
+    for (let revision = 3; revision <= 5; revision++) assert.equal((await submit(s, a.token, replace, 200)).revision, revision);
+    error(await s.http('POST', reviewUrl, { token: a.token, data: replace }), 409, 'not_updatable');
+    error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, model_id: 'beta/missing' } }), 404, 'unknown_model');
+    error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, harness_id: 'missing-h' } }), 404, 'unknown_harness');
+    assert.deepEqual(error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, checks: [] } }), 400, 'invalid_request').fields,
+      ['checks', 'first_pass']);
+
+    const k1 = 'smoke-marker7_idem_first_write';
+    const k2 = 'smoke-marker7_idem_replacement';
+    const original = await submit(s, a.token, full, 201, k1);
+    const reordered = Object.fromEntries(Object.entries(full).reverse()) as ReviewInput;
+    assert.deepEqual(await submit(s, a.token, reordered, 200, k1), original);
+    assert.equal((await view(s, a.token)).reviews, 2);
+    error(await s.http('POST', reviewUrl, { token: a.token, data: none, headers: { 'idempotency-key': k1 } }), 409, 'idempotency_conflict');
+    const amended = { ...none, review_id: original.review_id, model_id: 'beta/two-0', harness_id: 'hone' };
+    const update = await submit(s, a.token, amended, 200, k2);
+    assert.equal(update.revision, 2);
+    assert.deepEqual(await submit(s, a.token, amended, 200, k2), update);
+    const row = sql(db, 'SELECT idem_hash, model_id, harness_id, first_pass, retries, revision, created_on FROM reviews WHERE id = ?', original.review_id);
+    assert.deepEqual(row, [{ idem_hash: hash(`${a.reporter_id}:${k2}`), model_id: 'beta/two-1', harness_id: 'h-one',
+      first_pass: null, retries: 1, revision: 2, created_on: DAY }]);
+    assert.notEqual((await submit(s, a.token, full, 201, k1)).review_id, original.review_id);
+    assert.notEqual((await submit(s, b.token, full, 201, k1)).review_id, original.review_id);
+    const toDelete = await s.http('DELETE', me, { token: b.token });
+    assert.equal(toDelete.status, 200);
+    assert.deepEqual(ReporterDeleted.parse(toDelete.body), { contract: 1, deleted_reviews: 1 });
+    error(await s.http('GET', me, { token: b.token }), 401, 'invalid_token');
+    assert.deepEqual(sql(db, 'SELECT id FROM reviews WHERE reporter_id = ?', b.reporter_id), []);
+    const seam = await submit(s, a.token, { ...full, model_id: 'alpha/one-2' });
+    durable = { a, target: seam.review_id };
+    const onDisk = Buffer.concat([await readFile(db), await readFile(`${db}-wal`)]);
+    assert.equal(onDisk.includes(k1), false);
+    assert.equal(onDisk.includes(k2), false);
+    assert.equal(onDisk.includes(a.token), false);
+    assert.equal(onDisk.includes(b.token), false);
+    note('E5', '201/200 idempotency, last-write replacement, revision cap, ownership, strict input and delete cascade verified');
+  });
+
+  assert.ok(durable);
+  const { a, target } = durable;
+  await withService('E5', db, async (s) => {
+    assert.equal((await reviews(s, `${summaryUrl}&window_days=30`)).summary.reviews, '1_9');
+    await s.clock(Date.parse('2026-03-02T12:00:00.000Z'));
+    assert.equal((await reviews(s, `${summaryUrl}&window_days=30`)).summary.reviews, '0');
+    assert.deepEqual(sql(db, 'SELECT model_id, revision FROM reviews WHERE id = ?', target), [{ model_id: 'alpha/one-1', revision: 1 }]);
+    assert.equal((await submit(s, a.token, { ...full, review_id: target }, 200)).revision, 2);
+    await s.clock(Date.parse('2026-03-03T12:00:00.000Z'));
+    error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, review_id: target } }), 409, 'not_updatable');
+    note('E5', 'restart reconciliation, 30-day read window and day-30 acceptance / day-31 rejection verified');
+  }, { now: '2026-03-01T12:00:00.000Z', snapshot: 'redirect' });
+}
+
+async function weighting(db: string, cacheDb: string): Promise<void> {
+  await withService('E6', db, async (s) => {
+    const { a1, a2, b, c, d, e, n } = await teams(db, s);
+    for (let i = 0; i < 50; i++) await submit(s, a1.token, none);
+    for (const actor of [a2, b, c, d]) await submit(s, actor.token, full);
+    const thin = await reviews(s);
+    assert.equal(thin.summary.evidence, 'insufficient');
+    assert.equal(thin.summary.groups, '1_4');
+    assert.equal(thin.summary.reviews, '10_99');
+    assert.equal(thin.summary.stats, null);
+    assert.equal(thin.breakdown[0]?.stats, null);
+    await submit(s, e.token, full);
+    const weighted = await reviews(s);
+    const expected = {
+      finished_full_rate: 0.9, finished_none_rate: 0.1, checked_rate: 0.9, first_pass_rate: 1,
+      merged_rate: 0.9, redone_rate: 0.1, mean_review_rounds: 0, mean_retries: 0.1,
+      check_rates: { tests_run: 0.9 }, failure_mode_rates: {}, harness_failure_rate: 0, newest_review_month: '2026-01',
+    };
+    assert.deepEqual(weighted.summary, { ...thin.summary, evidence: 'low', groups: '5_9', stats: expected });
+    assert.deepEqual(weighted.breakdown, [{ ...weighted.summary, harness: 'h-one', effort: 'high' }]);
+    assert.deepEqual((await reviews(s, `${summaryUrl}&harness=hone&effort=high`)).breakdown, []);
+    note('E6', 'five groups produce exact trusted outcome rates', weighted.summary.stats);
+    for (let i = 0; i < 5; i++) await submit(s, n.token, none);
+    const unverified = await reviews(s);
+    assert.deepEqual(unverified, {
+      ...weighted, summary: { ...weighted.summary, unverified_reviews: '1_9' },
+      breakdown: weighted.breakdown.map((cell) => ({ ...cell, unverified_reviews: '1_9' })),
+    });
+    await submit(s, b.token, infra);
+    const withInfra = await reviews(s);
+    assert.deepEqual(withInfra, {
+      ...unverified, summary: { ...unverified.summary, stats: { ...expected, harness_failure_rate: 0.1 } },
+      breakdown: unverified.breakdown.map((cell) => ({ ...cell, stats: { ...expected, harness_failure_rate: 0.1 } })),
+    });
+    const own = await reviews(s, privateUrl, n.token);
+    assert.equal(own.summary.evidence, 'own');
+    assert.equal(own.scope, 'mine');
+    assert.equal(own.summary.own_reviews, 5);
+    assert.equal(own.summary.groups, '0');
+    assert.equal(own.summary.unverified_reviews, '0');
+    assert.deepEqual(own.summary.stats, {
+      finished_full_rate: 0, finished_none_rate: 1, checked_rate: 0, first_pass_rate: null, merged_rate: 0,
+      redone_rate: 1, mean_review_rounds: 0, mean_retries: 1, check_rates: {}, failure_mode_rates: { incomplete: 1 },
+      harness_failure_rate: 0, newest_review_month: '2026-01',
+    });
+    await submit(s, n.token, { ...full, harness_id: 'h-two', effort: 'low' });
+    await submit(s, b.token, { ...infra, effort: 'medium' });
+    const infraOnly = (await reviews(s, `${privateUrl}&effort=medium`, b.token)).summary;
+    assert.equal(infraOnly.own_reviews, 1);
+    assert.equal(infraOnly.evidence, 'none');
+    assert.equal(infraOnly.stats, null);
+    assert.deepEqual((await reviews(s)).breakdown, withInfra.breakdown);
+    assert.equal((await reviews(s, `${summaryUrl}&harness=h-two`)).summary.unverified_reviews, '1_9');
+    // Five outcome groups but only four groups define first pass and decided merge.
+    for (const actor of [a1, b, c, d, e]) {
+      const payload = actor === e ? { ...full, checks: [], first_pass: null, merge_state: 'pending' as const } : full;
+      await submit(s, actor.token, { ...payload, model_id: 'alpha/one-2' });
+    }
+    const nullable = (await reviews(s, '/v1/reviews?model=alpha/one-2')).summary;
+    assert.equal(nullable.evidence, 'low');
+    assert.equal(nullable.stats?.first_pass_rate, null);
+    assert.equal(nullable.stats?.merged_rate, null);
+    withStore(db, (store) => admin.setGroup(store, e.reporter_id, 'ga'));
+    assert.equal((await reviews(s)).summary.evidence, 'insufficient');
+    withStore(db, (store) => admin.setGroup(store, e.reporter_id, null));
+    assert.equal((await reviews(s)).summary.evidence, 'low');
+    withStore(db, (store) => admin.revokeReporter(store, e.reporter_id));
+    assert.equal((await reviews(s)).summary.evidence, 'insufficient');
+    error(await s.http('GET', privateUrl, { token: e.token }), 403, 'reporter_revoked');
+    note('E6', 'exact rates; private, infra-only, nullable thresholds and revocation verified', withInfra.summary.stats);
+  }, { env: cacheOff });
+
+  await withService('E6', cacheDb, async (s) => {
+    const before = await reviews(s);
+    const a = await register(s, invite(cacheDb, 'ga'));
+    await submit(s, a.token, full);
+    assert.equal((await reviews(s, privateUrl, a.token)).summary.own_reviews, 1);
+    assert.equal((await reviews(s, `${summaryUrl}&task_type=fix_bug`)).summary.evidence, 'insufficient');
+    await s.clock(Date.parse(CLOCK) + 59_000);
+    assert.deepEqual(await reviews(s, '/v1/reviews?window_days=180&model=alpha/one-1-20250101&mine=false'), before);
+    await s.clock(Date.parse(CLOCK) + 60_000);
+    assert.equal((await reviews(s)).summary.evidence, 'insufficient');
+    note('E6', 'default review cache reused canonical filter at +59s and expired at +60s; mine bypassed cache');
+  });
+}
+
+async function breakdownOrdering(db: string): Promise<void> {
+  await withService('E6', db, async (s) => {
+    const a = await register(s, invite(db, 'ga'));
+    const harnesses = ['direct-api', 'h-one', 'h-two', 'other'];
+    const efforts = ['high', 'low', 'medium'] as const;
+    const order = harnesses.flatMap((harness) => efforts.map((effort) => ({ harness, effort })));
+    for (const { harness, effort } of [...order].reverse()) {
+      await submit(s, a.token, { ...full, harness_id: harness, effort });
+    }
+    const output = await reviews(s);
+    assert.equal(output.min_groups, 1);
+    assert.equal(output.truncated, true);
+    assert.equal(output.summary.evidence, 'low');
+    assert.deepEqual(output.breakdown.map(({ harness, effort }) => ({ harness, effort })), order.slice(0, 10));
+    note('E6', '12 evidence cells sorted independently of write order and cut to ten');
+  }, { env: { ...cacheOff, WOM_MIN_GROUPS: '1' } });
+}
+
+async function httpEdges(db: string, proxyDb: string): Promise<void> {
+  await withService('E9', db, async (s) => {
+    const origin = { origin: 'https://evil.example' };
+    error(await s.http('POST', '/mcp', { headers: origin, data: {} }), 403, 'origin_not_allowed');
+    error(await s.http('GET', '/v1/lookup?q=one-1', { headers: origin }), 403, 'origin_not_allowed');
+    error(await s.http('GET', '/healthz', { headers: origin }), 403, 'origin_not_allowed');
+    for (const host of ['outside.example', 'smoke-marker7 invalid host']) {
+      error(await s.http('GET', '/v1/status', { headers: { host } }), 403, 'host_not_allowed');
+      assert.equal((await s.http('GET', '/healthz', { headers: { host } })).status, 200);
+    }
+    assert.equal((await s.http('GET', '/v1/status', { headers: { host: 'service.example:444', origin: 'https://trusted.example' } })).status, 200);
+    error(await s.http('GET', '/mcp'), 405, 'method_not_allowed');
+    error(await s.http('DELETE', '/mcp'), 405, 'method_not_allowed');
+    assert.equal((await s.http('HEAD', '/v1/status')).status, 405);
+    error(await s.http('GET', '/smoke-marker7'), 404, 'not_found');
+    error(await s.http('GET', '/v1/lookup?q=fixture-error'), 500, 'internal');
+    error(await s.http('GET', '/v1/lookup?q=fixture-extra'), 500, 'internal');
+    error(await s.http('GET', '/v1/lookup?q=one-1&smoke-marker7=1'), 400, 'invalid_request');
+    error(await s.http('GET', '/v1/lookup?q=one-1&%71=one-2'), 400, 'invalid_request');
+    error(await s.http('GET', '/v1/lookup?q=one-1&limit=1e0'), 400, 'invalid_request');
+    error(await s.http('GET', '/v1/status', { headers: { 'wom-contract': '2' } }), 400, 'unsupported_contract');
+    error(await s.http('POST', reviewUrl, { raw: 'x'.repeat(17 * 1024), chunked: true }), 413, 'too_large');
+    error(await s.http('POST', reviewUrl, { raw: 'x'.repeat(17 * 1024), headers: { 'content-type': 'text/plain', 'wom-contract': '2' } }), 413, 'too_large');
+    error(await s.http('POST', '/mcp', { raw: 'x'.repeat(65_537) }), 413, 'too_large');
+    error(await s.http('POST', reviewUrl, { raw: 'smoke-marker7', headers: { 'content-type': 'text/plain' } }), 415, 'unsupported_media_type');
+    error(await s.http('POST', reviewUrl, { raw: 'smoke-marker7' }), 401, 'auth_required');
+    const n = await register(s);
+    error(await s.http('POST', reviewUrl, { raw: 'smoke-marker7', token: n.token }), 400, 'invalid_request');
+    assert.deepEqual(error(await s.http('POST', reviewUrl, { data: { ...full, 'smoke-marker7': false }, token: n.token }), 400,
+      'invalid_request').fields, ['unknown_field']);
+    const capKey = 'smoke-marker7_daily_cap_retry';
+    const first = await submit(s, n.token, full, 201, capKey);
+    for (let i = 1; i < 30; i++) await submit(s, n.token, full);
+    assert.deepEqual(await submit(s, n.token, full, 200, capKey), first);
+    assert.deepEqual(error(await s.http('POST', reviewUrl, { token: n.token, data: full }), 429, 'rate_limited'),
+      { error: 'rate_limited', retry_after_s: 43_200 });
+    for (let i = 1; i < 5; i++) {
+      const res = await s.http('POST', reporterUrl, { data: {}, headers: { 'x-forwarded-for': `192.0.${i}.1` } });
+      assert.equal(res.status, 201);
+    }
+    error(await s.http('POST', reporterUrl, { data: {}, headers: { 'x-forwarded-for': '192.0.10.1' } }), 429, 'rate_limited');
+    error(await s.http('POST', reporterUrl, { data: { invite_code: `inv_${'A'.repeat(22)}` } }), 403, 'invalid_invite');
+    error(await s.http('POST', reporterUrl, { data: { invite_code: 'smoke-marker7' } }), 400, 'invalid_request');
+    for (let i = 0; i < 18; i++) error(await s.http('GET', me, { token: 'smoke-marker7' }), 401, 'invalid_token');
+    assert.deepEqual(error(await s.http('GET', me, { token: 'smoke-marker7' }), 429, 'rate_limited'),
+      { error: 'rate_limited', retry_after_s: 3600 });
+    assert.equal((await s.http('GET', '/v1/status', { token: 'smoke-marker7' })).status, 200);
+    note('E9', 'Host/Origin, methods, strict requests and egress, body caps, daily limits and auth limit verified');
+  }, { env: { WOM_PUBLIC_ORIGIN: 'https://service.example', WOM_ALLOWED_ORIGINS: 'https://trusted.example' } });
+
+  await withService('E9', db, async (s) => {
+    error(await s.http('POST', reporterUrl, { data: {} }), 429, 'rate_limited');
+    await s.clock(Date.parse(CLOCK) + 86_400_000);
+    await register(s);
+    note('E9', 'registration counter survived a process restart and reset on the next UTC day');
+  });
+
+  await withService('E9', proxyDb, async (s) => {
+    const read = (path: string, addresses: string) => s.http('GET', path, { headers: { 'x-forwarded-for': addresses } });
+    for (let i = 0; i < 119; i++) {
+      assert.equal((await read(summaryUrl, `203.0.113.5, 192.0.2.${i}, 198.51.100.7`)).status, 200);
+    }
+    assert.equal((await read('/v1/benchmarks?model=alpha/one-1', '::ffff:c000:02ff, 198.51.100.7')).status, 200);
+    assert.deepEqual(error(await read('/v1/lookup?q=one-1', '::ffff:192.0.2.9, 198.51.100.7'), 429, 'rate_limited'),
+      { error: 'rate_limited', retry_after_s: 60 });
+    assert.equal((await read(summaryUrl, '192.0.3.1, 198.51.100.7')).status, 200);
+    assert.equal((await read(summaryUrl, 'smoke-marker7, 198.51.100.7')).status, 200);
+    for (const ip of ['2001:db8:1:2::1', '2001:0db8:0001:0002::a', '2001:db8:1:2::5', '2001:db8:1:2::6', '2001:db8:1:2::7']) {
+      assert.equal((await s.http('POST', reporterUrl, { data: {}, headers: { 'x-forwarded-for': `${ip}, 198.51.100.7` } })).status, 201);
+    }
+    error(await s.http('POST', reporterUrl, { data: {}, headers: { 'x-forwarded-for': '2001:db8:1:2::8, 198.51.100.7' } }), 429, 'rate_limited');
+    assert.equal((await s.http('POST', reporterUrl, { data: {}, headers: { 'x-forwarded-for': '2001:db8:1:3::8, 198.51.100.7' } })).status, 201);
+    assert.deepEqual(sql(proxyDb, "SELECT subject FROM daily_counters WHERE scope = 'registrations_prefix' ORDER BY subject"),
+      [{ subject: '2001:db8:1:2::/64' }, { subject: '2001:db8:1:3::/64' }]);
+    await s.clock(Date.parse(CLOCK) + 60_000);
+    assert.equal((await read(summaryUrl, '192.0.2.1, 198.51.100.7')).status, 200);
+    note('E9', 'shared 120-request read window, proxy hop, IPv4-mapped IPv6 and IPv6 /64 buckets verified');
+  }, { env: { WOM_TRUSTED_PROXY_HOPS: '2' } });
+}
+
+const temp = await mkdtemp(join(tmpdir(), 'wom-service-smoke-'));
+const artifact = new URL('../artifacts/', import.meta.url);
+const db = (id: string) => join(temp, `${id}.sqlite`);
+try {
+  await launch(db('start'));
+  await identity(db('identity'));
+  await registrationModes(db('modes'));
+  await replacement(db('replace'));
+  await weighting(db('weights'), db('cache'));
+  await breakdownOrdering(db('breakdown'));
+  await httpEdges(db('edges'), db('proxy'));
+  const store = openStore(db('weights'));
+  try { await admin.backup(store, db('backup')); } finally { store.close(); }
+  assert.deepEqual(sql(db('backup'), 'SELECT count(*) AS n FROM reviews'), sql(db('weights'), 'SELECT count(*) AS n FROM reviews'));
+  assert.throws(() => withStore(db('backup'), (store) => admin.createInvite(store, 'none', 1)),
+    (err) => err instanceof WomError && err.code === 'invalid_request');
+  const future = new DatabaseSync(db('backup'));
+  try { future.exec("UPDATE meta SET value = '2' WHERE key = 'schema_version'"); } finally { future.close(); }
+  assert.throws(() => withStore(db('backup'), () => {}), (err) => err instanceof WomError && err.code === 'internal');
+  note('service', 'passed E3, E4, E5, E6, E9 HTTP scenarios; consistent SQLite backup and unknown-schema startup refusal verified');
+} catch (cause) {
+  transcript.push({ scenario: 'service', status: 'failed' });
+  if (cause instanceof Error) console.error(redact(cause.stack ?? cause.name));
+  process.exitCode = 1;
+} finally {
+  await rm(temp, { recursive: true, force: true });
+  await mkdir(artifact, { recursive: true });
+  await writeFile(new URL('smoke.jsonl', artifact), transcript.map((row, i) => redact(JSON.stringify({ seq: i + 1, ...row as object }))).join('\n') + '\n');
+  console.log('transcript: packages/service/artifacts/smoke.jsonl');
+}

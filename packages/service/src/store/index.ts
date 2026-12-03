@@ -1,0 +1,227 @@
+import { DatabaseSync, backup } from 'node:sqlite';
+import {
+  CHECKS, FAILURE_MODES, WomError, isInfraOnly,
+} from '@wom/contract';
+import type { GroupSlug, Identity, IsoDate, ReporterId, ReviewId, ReviewInput, Snapshot } from '@wom/contract';
+import { HOUR_MS, addDays, utcDay, windowEnd } from '../time.ts';
+import { migrations } from './migrations/index.ts';
+import { queryReviewTotals, queryUnverifiedCells } from './review-queries.ts';
+import type { CatalogIds, CellKey, ReviewFilter, ReviewTotals } from './review-queries.ts';
+
+type CounterScope = 'reviews_reporter' | 'reviews_anon_global' | 'registrations_prefix' | 'registrations_anon_global';
+type ReporterRow = { id: ReporterId; identity: Identity; group_slug: GroupSlug | null; revoked: 0 | 1; created_on: IsoDate };
+type ReporterCountRow = ReporterRow & { reviews: number };
+type InviteRow = { group_slug: GroupSlug; uses_left: number; created_on: IsoDate };
+type ReviewRow = { id: ReviewId; revision: number; created_on: IsoDate; body_hash: string };
+type ReviewWrite = { input: ReviewInput; reporter: ReporterId; today: IsoDate; idemHash: string | null; bodyHash: string };
+
+export interface Store {
+  close(): void;
+  read<T>(run: () => T): T;
+  write<T>(run: () => T): T;
+  reconcile(redirects: Snapshot['redirects']): void;
+  startCounterMaintenance(now: () => Date): void;
+  takeDaily(day: IsoDate, scope: CounterScope, subject: string, cap: number): boolean;
+  reporterForToken(hash: string): ReporterRow | undefined;
+  reporter(id: ReporterId): ReporterRow | undefined;
+  reporterView(id: ReporterId): ReporterCountRow | undefined;
+  addReporter(id: ReporterId, hash: string, identity: Identity, group: GroupSlug | null, day: IsoDate): void;
+  rotateToken(id: ReporterId, hash: string): void;
+  deleteReporter(id: ReporterId): void;
+  listReporters(): ReporterCountRow[];
+  revokeReporter(id: ReporterId): boolean;
+  setGroup(id: ReporterId, group: GroupSlug | null): boolean;
+  addInvite(hash: string, group: GroupSlug, uses: number, day: IsoDate): void;
+  takeInvite(hash: string): GroupSlug | undefined;
+  listInvites(): InviteRow[];
+  findIdempotentReview(id: ReporterId, hash: string): ReviewRow | undefined;
+  findOwnedReview(id: ReporterId, review: ReviewId): ReviewRow | undefined;
+  insertReview(id: ReviewId, write: ReviewWrite): ReviewRow;
+  replaceReview(id: ReviewId, write: ReviewWrite): ReviewRow;
+  queryReviewTotals(filter: ReviewFilter, ids: CatalogIds, mine: ReporterId | null): ReviewTotals;
+  queryUnverifiedCells(filter: ReviewFilter, ids: CatalogIds, cells: readonly CellKey[]): (CellKey & { count: number })[];
+  backup(path: string): Promise<void>;
+}
+
+function transaction<T>(db: DatabaseSync, mode: 'BEGIN' | 'BEGIN IMMEDIATE', run: () => T): T {
+  db.exec(mode);
+  try {
+    const value = run();
+    db.exec('COMMIT');
+    return value;
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function migrate(db: DatabaseSync): void {
+  // Read the version under the write lock so concurrent service/admin opens
+  // cannot both conclude that the same migration is pending.
+  while (transaction(db, 'BEGIN IMMEDIATE', () => {
+    const hasMeta = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'meta' AND type = 'table'").get();
+    let version = 0;
+    if (hasMeta) {
+      const value = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value;
+      if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) throw new WomError('internal');
+      version = Number(value);
+      if (version > migrations.length) throw new WomError('internal');
+    }
+    const sql = migrations[version];
+    if (sql === undefined) return false;
+    db.exec(sql);
+    db.prepare("INSERT INTO meta VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(String(version + 1));
+    return version + 1 < migrations.length;
+  })) {
+    // Release the lock after committing each migration.
+  }
+}
+
+const reporterColumns = 'p.id, p.identity, p.group_slug, p.revoked, p.created_on';
+const reporterWithCount = `${reporterColumns}, (SELECT COUNT(*) FROM reviews r WHERE r.reporter_id = p.id) AS reviews`;
+const reviewColumns = 'id, revision, created_on, body_hash';
+const reviewFields = [
+  'idem_hash', 'body_hash', 'model_id', 'harness_id', 'effort', 'task_type', 'task_size', 'finished',
+  'checks', 'first_pass', 'review_rounds', 'retries', 'redone_by_other', 'merge_state', 'failure_modes',
+  'infra_only', 'updated_on',
+] as const;
+
+function reviewValues({ input, today, idemHash, bodyHash }: ReviewWrite) {
+  const mask = (all: readonly string[], chosen: readonly string[]) => all.reduce(
+    (bits, value, i) => chosen.includes(value) ? bits | (1 << i) : bits, 0,
+  );
+  return [idemHash, bodyHash, input.model_id, input.harness_id, input.effort, input.task_type, input.task_size, input.finished,
+    mask(CHECKS, input.checks), input.first_pass === null ? null : Number(input.first_pass), input.review_rounds,
+    input.retries, Number(input.redone_by_other), input.merge_state, mask(FAILURE_MODES, input.failure_modes),
+    Number(isInfraOnly(input)), today];
+}
+
+function requiredReview(value: unknown): ReviewRow {
+  if (value === undefined) throw new WomError('internal');
+  return value as ReviewRow;
+}
+
+function sqliteStore(db: DatabaseSync): Store {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+  return {
+    close() {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      db.close();
+    },
+    read: (run) => transaction(db, 'BEGIN', run),
+    write: (run) => transaction(db, 'BEGIN IMMEDIATE', run),
+    reconcile(redirects) {
+      if (redirects.length === 0) return;
+      transaction(db, 'BEGIN IMMEDIATE', () => {
+        const update = db.prepare('UPDATE reviews SET model_id = ? WHERE model_id = ?');
+        for (const { from, to } of redirects) update.run(to, from);
+      });
+    },
+    startCounterMaintenance(now) {
+      const prune = (ms: number) => db.prepare('DELETE FROM daily_counters WHERE day < ?').run(addDays(utcDay(ms), -1));
+      let prunedHour = 0;
+      const run = (ms: number) => {
+        const hour = windowEnd(ms, HOUR_MS);
+        if (hour === prunedHour) return;
+        prune(ms);
+        prunedHour = hour;
+      };
+      const schedule = () => {
+        const ms = now().getTime();
+        timer = setTimeout(() => {
+          try {
+            run(now().getTime());
+          } catch {
+            // A transient database error is retried next hour without logging SQLite's text.
+          }
+          if (!closed) schedule();
+        }, windowEnd(ms, HOUR_MS) - ms).unref();
+      };
+      run(now().getTime());
+      clearTimeout(timer);
+      schedule();
+    },
+    takeDaily(day, scope, subject, cap) {
+      return db.prepare(`INSERT INTO daily_counters (day, scope, subject, n)
+        SELECT ?, ?, ?, 1 WHERE ? > 0
+        ON CONFLICT(day, scope, subject) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n`)
+        .get(day, scope, subject, cap, cap) !== undefined;
+    },
+    reporterForToken(hash) {
+      return db.prepare(`SELECT ${reporterColumns} FROM reporters p WHERE p.token_hash = ?`).get(hash) as ReporterRow | undefined;
+    },
+    reporter(id) {
+      return db.prepare(`SELECT ${reporterColumns} FROM reporters p WHERE p.id = ?`).get(id) as ReporterRow | undefined;
+    },
+    reporterView(id) {
+      return db.prepare(`SELECT ${reporterWithCount} FROM reporters p WHERE p.id = ?`).get(id) as ReporterCountRow | undefined;
+    },
+    addReporter(id, hash, identity, group, day) {
+      db.prepare('INSERT INTO reporters (id, token_hash, identity, group_slug, created_on) VALUES (?, ?, ?, ?, ?)')
+        .run(id, hash, identity, group, day);
+    },
+    rotateToken(id, hash) {
+      db.prepare('UPDATE reporters SET token_hash = ? WHERE id = ?').run(hash, id);
+    },
+    deleteReporter(id) {
+      db.prepare('DELETE FROM reporters WHERE id = ?').run(id);
+      db.prepare("DELETE FROM daily_counters WHERE scope = 'reviews_reporter' AND subject = ?").run(id);
+    },
+    listReporters() {
+      return db.prepare(`SELECT ${reporterWithCount} FROM reporters p ORDER BY p.created_on, p.id`).all() as ReporterCountRow[];
+    },
+    revokeReporter(id) {
+      return db.prepare('UPDATE reporters SET revoked = 1 WHERE id = ?').run(id).changes !== 0;
+    },
+    setGroup(id, group) {
+      return db.prepare('UPDATE reporters SET group_slug = ? WHERE id = ?').run(group, id).changes !== 0;
+    },
+    addInvite(hash, group, uses, day) {
+      db.prepare('INSERT INTO invites (code_hash, group_slug, uses_left, created_on) VALUES (?, ?, ?, ?)')
+        .run(hash, group, uses, day);
+    },
+    takeInvite(hash) {
+      return db.prepare('UPDATE invites SET uses_left = uses_left - 1 WHERE code_hash = ? AND uses_left > 0 RETURNING group_slug')
+        .get(hash)?.group_slug as GroupSlug | undefined;
+    },
+    listInvites() {
+      return db.prepare('SELECT group_slug, uses_left, created_on FROM invites ORDER BY created_on, group_slug, code_hash')
+        .all() as InviteRow[];
+    },
+    findIdempotentReview(id, hash) {
+      return db.prepare(`SELECT ${reviewColumns} FROM reviews WHERE reporter_id = ? AND idem_hash = ?`).get(id, hash) as ReviewRow | undefined;
+    },
+    findOwnedReview(id, review) {
+      return db.prepare(`SELECT ${reviewColumns} FROM reviews WHERE reporter_id = ? AND id = ?`).get(id, review) as ReviewRow | undefined;
+    },
+    insertReview(id, write) {
+      const fields = ['id', 'reporter_id', 'created_on', ...reviewFields];
+      return requiredReview(db.prepare(`INSERT INTO reviews (${fields.join(', ')}) VALUES (${fields.map(() => '?').join(', ')})
+        RETURNING ${reviewColumns}`).get(id, write.reporter, write.today, ...reviewValues(write)));
+    },
+    replaceReview(id, write) {
+      return requiredReview(db.prepare(`UPDATE reviews SET revision = revision + 1, ${reviewFields.map((field) => `${field} = ?`).join(', ')}
+        WHERE id = ? AND reporter_id = ? RETURNING ${reviewColumns}`).get(...reviewValues(write), id, write.reporter));
+    },
+    queryReviewTotals: (filter, ids, mine) => queryReviewTotals(db, filter, ids, mine),
+    queryUnverifiedCells: (filter, ids, cells) => queryUnverifiedCells(db, filter, ids, cells),
+    async backup(path) { await backup(db, path); },
+  };
+}
+
+export function openStore(dbPath: string): Store {
+  let db: DatabaseSync | undefined;
+  try {
+    db = new DatabaseSync(dbPath, { timeout: 5000 });
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
+    migrate(db);
+    return sqliteStore(db);
+  } catch {
+    try { db?.close(); } catch { /* Preserve the fixed startup error. */ }
+    throw new WomError('internal');
+  }
+}
