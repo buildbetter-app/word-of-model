@@ -1,6 +1,5 @@
 import { McpServer, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import {
   ErrorBody,
   INPUT_JSON_SCHEMAS,
@@ -16,6 +15,7 @@ import {
 } from '@wom/contract';
 import type { Backend, Operation } from '@wom/contract';
 import type { ZodType } from 'zod';
+import { isObject } from './protocol.ts';
 
 const tools = TOOLS.map(({ operation, ...tool }) => ({
   operation,
@@ -28,6 +28,18 @@ export const TOOL_OPERATIONS: ReadonlyMap<string, Operation> = new Map(
 );
 export const CAPABILITIES = { tools: { listChanged: false } };
 export const INTERNAL_ERROR = parseOutput(ErrorBody, { error: 'internal' });
+
+// The SDK requires a record before invoking even the explicit params handler.
+// Preserve the invalid shape using the replacement's identity, which survives
+// the SDK's shallow params copy. There is no wire sentinel.
+const malformedArguments = new WeakSet<object>();
+export function prepareToolArguments(params: Record<string, unknown>): void {
+  if (typeof params.name !== 'string' || !TOOL_OPERATIONS.has(params.name) ||
+      !Object.hasOwn(params, 'arguments') || isObject(params.arguments)) return;
+  const replacement = {};
+  malformedArguments.add(replacement);
+  params.arguments = replacement;
+}
 
 function advertiseOnly(schema: Record<string, unknown>) {
   return {
@@ -107,11 +119,10 @@ export function buildMcpServer(backend: Backend, o: { version: string; readOnly:
     const { name, arguments: args } = params as { name: string; arguments?: unknown };
     const handler = registered.get(name);
     if (handler === undefined) throw new ProtocolError(ProtocolErrorCode.InvalidParams, JSONRPC_GATE_MESSAGES.unknown_tool);
+    if (isObject(args) && malformedArguments.has(args)) {
+      return respond(ErrorBody, { error: 'invalid_request', fields: ['body'] }, true);
+    }
     return handler(args === undefined ? {} : args);
   });
   return server;
-}
-
-export function serveMcpStdio(backend: Backend, o: { version: string; readOnly: boolean }): { close(): Promise<void> } {
-  return serveStdio(() => buildMcpServer(backend, o));
 }

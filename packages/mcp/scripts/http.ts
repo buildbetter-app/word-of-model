@@ -160,8 +160,11 @@ export async function checkHttpGate(origin: URL, record: RecordStep) {
   const ping = JSON.stringify(rpc('ping'));
   const call = { name: LOOKUP.name, arguments: { query: 'one-1' } };
   const legacyInit = { protocolVersion: UNSUPPORTED, capabilities: {}, clientInfo: { name: SAFE_CANARY, version: '0.1.0' } };
+  const bodyError = { error: 'invalid_request', fields: ['body'] };
+  const toolError = { isError: true, structuredContent: bodyError, content: [{ type: 'text', text: JSON.stringify(bodyError) }] };
   const tests: Case[] = [
     { name: 'G1 non-JSON content type', body: rpc('ping'), headers: { 'Content-Type': 'text/plain' }, status: 415, expected: { error: 'unsupported_media_type' } },
+    { name: 'G1 precedes oversized body', body: 'x'.repeat(MCP_BODY_MAX_BYTES + 1), raw: true, headers: { 'Content-Type': 'text/plain' }, status: 415, expected: { error: 'unsupported_media_type' } },
     { name: 'G2 chunked UTF-8 exceeds byte limit', body: 'é'.repeat(MCP_BODY_MAX_BYTES / 2 + 1), raw: true, chunked: true, status: 413, expected: { error: 'too_large' } },
     { name: 'G2 exact byte limit', body: ping.padEnd(MCP_BODY_MAX_BYTES), raw: true, headers: { 'Content-Type': 'application/json; charset=utf-8' }, status: 200, expected: result({}), encoding: 'sse' },
     { name: 'G3 malformed JSON', body: CANARY, raw: true, status: 400, expected: invalid },
@@ -188,8 +191,8 @@ export async function checkHttpGate(origin: URL, record: RecordStep) {
       protocolVersion: PREFERRED_LEGACY, capabilities: { tools: { listChanged: false } }, serverInfo: { name: SERVICE_NAME, version: VERSION }, instructions: SERVER_INSTRUCTIONS,
     }) },
     { name: 'SDK SSE in-band method error', body: rpc('server/discover'), status: 200, encoding: 'sse', expected: error(-32601, MESSAGES.method_not_found) },
-    { name: 'SDK SSE in-band invalid tool params', body: rpc('tools/call', { ...call, arguments: CANARY }), status: 200, encoding: 'sse', expected: error(-32602, MESSAGES.invalid_request) },
-    { name: 'SDK JSON in-band invalid tool params', body: modern('tools/call', { ...call, arguments: CANARY }), headers: modernHeaders('tools/call', LOOKUP.name), status: 200, expected: error(-32602, MESSAGES.invalid_request) },
+    { name: 'SDK SSE in-band invalid tool params', body: rpc('tools/call', { ...call, arguments: CANARY }), status: 200, encoding: 'sse', expected: result(toolError) },
+    { name: 'SDK JSON in-band invalid tool params', body: modern('tools/call', { ...call, arguments: [CANARY] }), headers: modernHeaders('tools/call', LOOKUP.name), status: 200, expected: result({ ...toolError, resultType: 'complete', _meta: { [SERVER_INFO_META_KEY]: { name: SERVICE_NAME, version: VERSION } } }) },
     { name: 'SDK JSON factory throw', body: modern('tools/call', call), headers: { ...modernHeaders('tools/call', LOOKUP.name), 'X-Smoke-Context': 'revoked' }, status: 500, expected: error(-32603, 'internal') },
     { name: 'SDK JSON legacy Accept error restores validated ID', body: rpc('ping'), headers: { Accept: 'application/json' }, status: 406, expected: error(-32000, MESSAGES.invalid_request) },
     { name: 'SDK JSON modern ping not found', body: modern('ping'), headers: modernHeaders('ping'), status: 404, expected: error(-32601, MESSAGES.method_not_found) },

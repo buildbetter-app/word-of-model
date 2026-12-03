@@ -14,6 +14,7 @@ import {
   JSONRPC_UNSUPPORTED_PROTOCOL_VERSION,
   MCP_BODY_MAX_BYTES,
   OPERATION_SCHEMAS,
+  isJsonRequestType,
   parseOutput,
   SERVER_INSTRUCTIONS,
   SERVICE_NAME,
@@ -21,13 +22,13 @@ import {
   WomError,
 } from '@wom/contract';
 import type { AuthState, Backend, Caller, McpFetch, Operation } from '@wom/contract';
-import { buildMcpServer, CAPABILITIES, INTERNAL_ERROR, TOOL_LIST, TOOL_OPERATIONS, toolResult } from './tools.ts';
+import { fixedSdkError, isObject, isRpcId } from './protocol.ts';
+import { buildMcpServer, CAPABILITIES, INTERNAL_ERROR, prepareToolArguments, TOOL_LIST, TOOL_OPERATIONS, toolResult } from './tools.ts';
 
 const GATE_METHODS = new Set([
   'initialize', 'notifications/initialized', 'notifications/cancelled', 'ping', 'server/discover', 'tools/list', 'tools/call',
 ]);
 const SDK_ERROR_STATUSES = new Set([200, 400, 404, 405, 406, 413, 415, 500]);
-const ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 const REVISION_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const JSON_TYPE = 'application/json; charset=utf-8';
 const SSE_TYPE = 'text/event-stream';
@@ -42,14 +43,6 @@ type GatedRequest = {
   text: string;
   operation?: Operation;
 };
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isRpcId(value: unknown): value is RpcId {
-  return typeof value === 'string' ? ID_PATTERN.test(value) : Number.isInteger(value);
-}
 
 function protocolResponse(message: object, status: number, encoding: Encoding): Response {
   if (encoding === 'json') return Response.json(message, { status, headers: { 'Content-Type': JSON_TYPE } });
@@ -96,7 +89,7 @@ async function readRequestText(request: Request): Promise<string | null> {
 
 async function gate(request: Request): Promise<GatedRequest | Response> {
   if (request.method !== 'POST') return contractError('method_not_allowed');
-  if (!isJsonContentType(request.headers.get('content-type'))) return contractError('unsupported_media_type'); // G1
+  if (!isJsonRequestType(request.headers.get('content-type'))) return contractError('unsupported_media_type'); // G1
   let text: string | null;
   let body: unknown;
   try {
@@ -127,24 +120,10 @@ async function gate(request: Request): Promise<GatedRequest | Response> {
   let operation: Operation | undefined;
   if (method === 'tools/call') { // G7
     operation = typeof params?.name === 'string' ? TOOL_OPERATIONS.get(params.name) : undefined;
-    if (operation === undefined) return rpcError(id ?? null, 200, { code: -32602, message: MESSAGES.unknown_tool });
+    if (operation === undefined || params === undefined) return rpcError(id ?? null, 200, { code: -32602, message: MESSAGES.unknown_tool });
+    prepareToolArguments(params);
   }
   return { id: id ?? null, method, body, text, operation };
-}
-
-function fixedSdkError(code: unknown): RpcError | undefined {
-  switch (code) {
-    case -32022: return JSONRPC_UNSUPPORTED_PROTOCOL_VERSION;
-    case -32601: return { code, message: MESSAGES.method_not_found };
-    case -32700:
-    case -32600:
-    case -32602:
-    case -32000:
-    case -32001:
-    case -32020:
-    case -32021: return { code, message: MESSAGES.invalid_request };
-    case -32603: return { code, message: INTERNAL_ERROR.error };
-  }
 }
 
 /** A stateless legacy exchange has one complete data event, never a subscription. */

@@ -9,7 +9,7 @@ import {
 } from '@wom/contract';
 import { CANNED_REGISTERED, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import type { z } from 'zod';
-import { maybeJson, maybeObject, stdioException } from './canary.ts';
+import { maybeJson, maybeObject } from './canary.ts';
 import { assertToolList, object, parseMcpWire, toolOutput } from './mcp.ts';
 import { ROOT } from './transcript.ts';
 import type { Headers, SavedStep, Transcript } from './transcript.ts';
@@ -183,7 +183,6 @@ function rpcResult(result: unknown, request: Record<string, unknown>, step: Save
 
 function rpc(rpc: Record<string, unknown>, request: Record<string, unknown> | undefined, step: SavedStep, ids: Registry): void {
   assert.equal(rpc.jsonrpc, '2.0');
-  const isStdio = step.surface === 'mcp_stdio';
   if (rpc.id !== null) {
     assert.equal(rpc.id, request?.id, 'A JSON-RPC id goes only back to its sender');
     assert(Number.isInteger(rpc.id) || (typeof rpc.id === 'string' && /^[A-Za-z0-9._:-]{1,64}$/.test(rpc.id)));
@@ -198,25 +197,9 @@ function rpc(rpc: Record<string, unknown>, request: Record<string, unknown> | un
   keys(rpc, ['jsonrpc', 'id', 'error']);
   const error = object(rpc.error);
   keys(error, ['code', 'message'], ['data']);
-  if (isStdio) {
-    if (request?.method === 'tools/call' && error.code === -32602) {
-      const name = maybeObject(request.params)?.name;
-      assert(step.scenario === 'E10' && typeof name === 'string' && !TOOLS.some((tool) => tool.name === name));
-      assert.deepEqual(error, { code: -32602, message: JSONRPC_GATE_MESSAGES.unknown_tool });
-      return;
-    }
-    assert(stdioException(request, rpc, 'error.message', error.message as string), 'Unexpected stdio protocol error');
-    if (Object.hasOwn(error, 'data')) {
-      const detail = object(error.data);
-      keys(detail, ['supported', 'requested']);
-      assert.deepEqual(detail.supported, modernVersions);
-      assert(stdioException(request, rpc, 'error.data.requested', detail.requested as string));
-    }
-    return;
-  }
   if (error.code === -32022) return assert.deepEqual(error, JSONRPC_UNSUPPORTED_PROTOCOL_VERSION);
-  assert(!Object.hasOwn(error, 'data'), 'HTTP SDK error data must not escape');
-  if (error.code === -32601) assert.equal(error.message, 'method_not_found');
+  assert(!Object.hasOwn(error, 'data'), 'SDK error data must not escape');
+  if (error.code === -32601) assert.equal(error.message, JSONRPC_GATE_MESSAGES.method_not_found);
   else if (error.code === -32603) assert.equal(error.message, 'internal');
   else if (error.code === -32602) {
     const tool = maybeObject(request?.params)?.name;
@@ -285,6 +268,14 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
   const { stdout, stderr, exit_code } = step.response;
   if (stderr) {
     assert.equal(stdout, '');
+    if (step.request.argv[0] === 'serve') {
+      const value = object(JSON.parse(stderr));
+      keys(value, ['event', 'variable']);
+      assert.equal(value.event, 'config_error');
+      assert(['WOM_DB', 'WOM_SNAPSHOT_PATH', 'WOM_PUBLIC_ORIGIN'].some(key => key === value.variable));
+      assert.equal(exit_code, 2);
+      return;
+    }
     const error = data(ErrorBody, JSON.parse(stderr), ids);
     assert.equal(exit_code, EXIT_CODE[error.error]);
     return;

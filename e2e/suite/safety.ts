@@ -28,6 +28,8 @@ const ACCEPT = { accept: 'application/json, text/event-stream' };
 const initParams = { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: 'wom-e2e', version: '1.0.0' } };
 const rpc = (id: string | number, method: string, params?: unknown) => ({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) });
 const badValue = (field: string, marker: string) => field === 'checks' || field === 'failure_modes' ? [marker] : marker;
+const malformedArguments = [CANARY, 42, [SAFE_CANARY], null];
+const malformedArgumentBody = { error: 'invalid_request', fields: ['body'] };
 
 function expectRpc(reply: Reply, status: number, id: string | number | null, code: number, message: string): void {
   assert.equal(reply.status, status);
@@ -82,6 +84,7 @@ async function protocolCanaries(box: Sandbox, server: ServiceProcess): Promise<v
   });
   const g3 = (reply: Reply) => expectRpc(reply, 400, null, -32600, JSONRPC_GATE_MESSAGES.invalid_request);
   httpError(await raw(CANARY, 'text/plain'), 'unsupported_media_type');
+  httpError(await raw(CANARY + 'x'.repeat(MCP_BODY_MAX_BYTES), 'text/plain'), 'unsupported_media_type');
   httpError(await raw(CANARY + 'x'.repeat(MCP_BODY_MAX_BYTES)), 'too_large');
   g3(await raw(`${CANARY}{`));
   g3(await post([CANARY]));
@@ -130,10 +133,18 @@ async function protocolCanaries(box: Sandbox, server: ServiceProcess): Promise<v
   assert(!negotiation.body.includes(FUTURE), 'The initialize reply must not echo an unsupported requested version');
   assert.equal(object(parseMcpWire(negotiation).result).protocolVersion, LEGACY);
 
-  // The gate leaves known-tool argument envelopes to the SDK. A legacy caller receives this error as SSE.
-  const legacyError = await post(rpc(13, 'tools/call', { name: TOOL_NAMES[0], arguments: CANARY }), { 'mcp-protocol-version': LEGACY });
-  assert.match(legacyError.headers['content-type'] ?? '', /^text\/event-stream\b/);
-  expectRpc(legacyError, 200, 13, -32602, 'invalid_request');
+  for (const args of malformedArguments) {
+    const params = { name: TOOL_NAMES[0], arguments: args };
+    const legacyError = await post(rpc(13, 'tools/call', params), { 'mcp-protocol-version': LEGACY });
+    assert.equal(legacyError.status, 200);
+    assert.match(legacyError.headers['content-type'] ?? '', /^text\/event-stream\b/);
+    assert.equal(legacyError.headers['x-accel-buffering'], 'no');
+    const modernError = await post(rpc(13, 'tools/call', { ...params, _meta: meta(MODERN) }), headers);
+    assert.equal(modernError.status, 200);
+    for (const reply of [legacyError, modernError]) {
+      assert.deepEqual(toolOutput(parseMcpWire(reply).result, ErrorBody, 'invalid_request'), malformedArgumentBody);
+    }
+  }
 }
 
 async function localCanaries(box: Sandbox, server: ServiceProcess, reporter: Registered): Promise<void> {
@@ -168,18 +179,33 @@ async function localCanaries(box: Sandbox, server: ServiceProcess, reporter: Reg
   for (const marker of [CANARY, SAFE_CANARY]) {
     const reply = await local.exchange(rpc(21, 'tools/call', { name: marker, arguments: {} }));
     assert.deepEqual(reply.error, { code: -32602, message: JSONRPC_GATE_MESSAGES.unknown_tool });
-    assert.equal(object((await local.exchange(rpc(22, marker))).error).code, -32601);
+    assert.deepEqual((await local.exchange(rpc(22, marker))).error,
+      { code: -32601, message: JSONRPC_GATE_MESSAGES.method_not_found });
     for (const args of [{ ...FULL, [marker]: true }, Object.fromEntries(REVIEW_FIELDS.map((field) => [field, badValue(field, marker)]))]) {
       const result = await local.exchange(rpc(23, 'tools/call', { name: TOOL_NAMES[3], arguments: args }));
       toolOutput(result.result, ErrorBody, 'invalid_request');
     }
   }
+  for (const args of malformedArguments) {
+    const { result } = await local.exchange(rpc(23, 'tools/call', { name: TOOL_NAMES[0], arguments: args }));
+    assert.deepEqual(toolOutput(result, ErrorBody, 'invalid_request'), malformedArgumentBody);
+  }
+  assert.deepEqual(await local.exchange(rpc(CANARY, 'ping')), {
+    jsonrpc: '2.0', id: null, error: { code: -32600, message: JSONRPC_GATE_MESSAGES.invalid_request },
+  });
+  assert.deepEqual(await local.exchange(rpc(SAFE_CANARY, 'ping')), { jsonrpc: '2.0', id: SAFE_CANARY, result: {} });
   await local.close();
   const modern = await rawStdio(box);
   const reply = await modern.exchange(rpc(24, 'server/discover', {
     _meta: { [PROTOCOL]: FUTURE, 'io.modelcontextprotocol/clientCapabilities': {} },
   }));
-  assert.equal(object(reply.error).code, -32022);
+  assert.deepEqual(reply.error, JSONRPC_UNSUPPORTED_PROTOCOL_VERSION);
+  const meta = { [PROTOCOL]: MODERN, 'io.modelcontextprotocol/clientCapabilities': {} };
+  assert(object((await modern.exchange(rpc(25, 'server/discover', { _meta: meta }))).result));
+  for (const args of malformedArguments) {
+    const { result } = await modern.exchange(rpc(26, 'tools/call', { name: TOOL_NAMES[0], arguments: args, _meta: meta }));
+    assert.deepEqual(toolOutput(result, ErrorBody, 'invalid_request'), malformedArgumentBody);
+  }
   await modern.close();
 }
 
