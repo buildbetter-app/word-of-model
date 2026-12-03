@@ -13,4 +13,7 @@ fi
 pnpm test:parsers
 pnpm build
 pnpm check:bundle
+if [[ "$scope" == full ]]; then
+  node e2e/checks/shipping.ts
+fi
 pnpm e2e

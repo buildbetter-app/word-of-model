@@ -22,6 +22,7 @@ jobs:
     outputs:
       changed: ${{ steps.refresh.outputs.changed }}
       base: ${{ steps.refresh.outputs.base }}
+      candidate: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -49,28 +50,23 @@ jobs:
           fi
           candidates=$(node e2e/checks/refresh-candidate.ts)
           printf 'base=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          if git diff --quiet -- catalog/snapshot.json && [[ "$candidates" == 0 ]]; then
-            printf '%s\n' 'No change: snapshot unchanged and no new candidates.'
+          if git diff --quiet -- catalog/snapshot.json; then
+            printf 'Snapshot unchanged. Registry proposals in the public report: %s.\n' "$candidates"
             printf '%s\n' 'changed=false' >> "$GITHUB_OUTPUT"
           else
             printf '%s\n' 'changed=true' >> "$GITHUB_OUTPUT"
           fi
-      - name: Verify the proposed change (bot PRs do not start CI)
+      # Workflow-token PR checks require a maintainer to approve the run.
+      - name: Verify the proposed change before opening a pull request
         if: steps.refresh.outputs.changed == 'true'
         run: bash e2e/checks/verify.sh refresh
-      - name: Stage only the verified snapshot and safe summary
-        if: steps.refresh.outputs.changed == 'true'
-        run: |
-          mkdir -p .cache/wom/refresh-candidate
-          cp catalog/snapshot.json .cache/wom/refresh-candidate/snapshot.json
-          cp .cache/wom/refresh-summary.md .cache/wom/refresh-candidate/refresh-summary.md
-      - name: Upload verified PR inputs
+      - name: Upload the verified snapshot
+        id: upload
         if: steps.refresh.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: verified-catalog-refresh
-          path: .cache/wom/refresh-candidate/
-          include-hidden-files: true
+          path: catalog/snapshot.json
           if-no-files-found: error
       - name: Upload report and end-to-end evidence
         if: always()
@@ -78,7 +74,7 @@ jobs:
         with:
           name: refresh-evidence
           path: |
-            .cache/wom/refresh-report.json
+            .cache/wom/refresh-public-report.json
             e2e/artifacts/
           include-hidden-files: true
           if-no-files-found: warn
@@ -87,7 +83,7 @@ jobs:
     needs: refresh
     if: needs.refresh.outputs.changed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
@@ -95,32 +91,59 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.refresh.outputs.base }}
+          fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install trusted checkout dependencies
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: verified-catalog-refresh
-          path: .cache/wom/refresh-candidate/
-      - name: Open or update the review-only pull request
+          artifact-ids: ${{ needs.refresh.outputs.candidate }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/wom-refresh-candidate
+      - name: Check downloaded bytes against the trusted registry
+        id: candidate
+        run: |
+          branch=$(node e2e/checks/refresh-artifact.ts "$RUNNER_TEMP/wom-refresh-candidate" "$RUNNER_TEMP/wom-refresh-body.md")
+          corepack pnpm catalog:check
+          printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
+      - name: Open the review-only pull request for this snapshot
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE_BRANCH: ${{ steps.candidate.outputs.branch }}
         run: |
           set -euo pipefail
-          branch=bot/catalog-refresh
+          branch=$CANDIDATE_BRANCH
+          [[ "$branch" =~ ^bot/catalog-refresh-[a-f0-9]{12}$ ]]
           ref="refs/heads/$branch"
-          cp .cache/wom/refresh-candidate/snapshot.json catalog/snapshot.json
           git add -- catalog/snapshot.json
-          # A candidate-only run can ask for registry review without an unrelated file change.
-          git -c user.name='github-actions[bot]' \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit --allow-empty -m 'Refresh catalog snapshot'
+          if git diff --cached --quiet; then
+            printf '%s\n' 'Candidate must change the snapshot.' >&2
+            exit 1
+          fi
           basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git_auth=(git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic")
-          old=$("${git_auth[@]}" ls-remote --heads origin "$ref" | cut -f1)
-          "${git_auth[@]}" push --force-with-lease="$ref:$old" origin "HEAD:$ref"
-          summary=.cache/wom/refresh-candidate/refresh-summary.md
-          open=$(gh pr list --base main --head "$branch" --state open --json number --jq '.[0].number // empty')
-          if [[ -n "$open" ]]; then
-            gh pr edit "$open" --body-file "$summary"
-          else
-            gh pr create --base main --head "$branch" --title 'Refresh catalog snapshot' --body-file "$summary"
+          open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq \
+            '.[] | select(.head.repo.full_name == .base.repo.full_name) | [.number, .head.ref, .user.login] | @tsv')
+          if ! awk -F '\t' -v branch="$branch" '$2 == branch { found=1 } END { exit !found }' <<< "$open"; then
+            existing=$("${git_auth[@]}" ls-remote --heads origin "$ref")
+            if [[ -z "$existing" ]]; then
+              git -c user.name='github-actions[bot]' \
+                  -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+                  commit -m 'Refresh catalog snapshot'
+              "${git_auth[@]}" push origin "HEAD:$ref"
+            else
+              "${git_auth[@]}" fetch --no-tags origin "$ref"
+              [[ $(git rev-parse 'FETCH_HEAD^{tree}') == "$(git write-tree)" ]]
+            fi
+            gh pr create --base main --head "$branch" --title 'Refresh catalog snapshot' --body-file "$RUNNER_TEMP/wom-refresh-body.md"
           fi
+          while IFS=$'\t' read -r number head author; do
+            if [[ "$number" =~ ^[0-9]+$ && "$author" == 'github-actions[bot]' && "$head" != "$branch" &&
+                  "$head" =~ ^bot/catalog-refresh(-[a-f0-9]{12})?$ ]]; then
+              gh pr close "$number" --comment 'Superseded by a new catalog snapshot.'
+            fi
+          done <<< "$open"

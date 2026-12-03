@@ -10,7 +10,7 @@ function reasonCounts(counts: Map<string, number>): Record<string, number> {
 export function makeReport(o: {
   changed: boolean; previous: Snapshot; next: Snapshot; models: ModelImport;
   terminal: TerminalImport; proposals: { candidates: Candidate[]; audit: Audit };
-}): { summary: string; report: string; newCandidates: number } {
+}): { summary: string; report: string; publicReport: string; newCandidates: number } {
   const { models, terminal, next, previous, proposals, changed } = o;
   const lastModels = new Map(previous.models.map(row => [row.id, jsonText(row)]));
   const changedModels = next.models.filter(row => lastModels.get(row.id) !== jsonText(row)).map(row => row.id);
@@ -51,5 +51,9 @@ export function makeReport(o: {
     [`\`${id}\``, ...aliases.map(alias => `\`${alias}\``), ...flags.map(flag => `\`${flag}\``)].join(' ')));
   section('Unmapped or rejected upstream strings', details.map(({ source, reason, length, sha256_prefix }) =>
     `\`${source}\` / \`${reason}\`: length ${length}, SHA-256 prefix \`${sha256_prefix}\``));
-  return { summary: `${summary.join('\n')}\n`, report: jsonText(report), newCandidates: proposals.candidates.length };
+  const publicReport = { ...report, rejected: details.map(({ source, reason, length, sha256_prefix }) => (
+    { source, reason, length, sha256_prefix }
+  )) };
+  return { summary: `${summary.join('\n')}\n`, report: jsonText(report), publicReport: jsonText(publicReport),
+    newCandidates: proposals.candidates.length };
 }

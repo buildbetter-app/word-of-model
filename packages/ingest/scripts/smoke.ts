@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,9 +23,10 @@ function environment() {
   return { PATH: process.env.PATH, HOME: mkdtempSync(join(scratch, 'home-')), LC_ALL: 'C', WOM_SOCKET_ATTEMPTS: attemptLog };
 }
 
-function child(action: string, script: string, cwd: string, args: string[] = [], expectedStatus = 0): unknown {
+function child(action: string, script: string, cwd: string, args: string[] = [], expectedStatus = 0, ci = false): unknown {
   const result = spawnSync(process.execPath, ['--import', guard, script, ...args], {
-    cwd, encoding: 'utf8', env: environment(), timeout: 30_000, maxBuffer: 1024 * 1024, killSignal: 'SIGKILL',
+    cwd, encoding: 'utf8', env: { ...environment(), ...(ci ? { GITHUB_ACTIONS: 'true' } : {}) },
+    timeout: 30_000, maxBuffer: 1024 * 1024, killSignal: 'SIGKILL',
   });
   const output = expectedStatus === 0 ? result.stdout : result.stderr;
   assert.equal(result.status, expectedStatus, `${action}: unexpected status, stdout=${result.stdout}, stderr=${result.stderr}`);
@@ -110,10 +111,20 @@ try {
   refresh('free_text_marker', display);
   const safe = readFileSync(join(display.cache, 'refresh-summary.md'), 'utf8');
   const report = readFileSync(join(display.cache, 'refresh-report.json'), 'utf8');
+  const publicReport = readFileSync(join(display.cache, 'refresh-public-report.json'), 'utf8');
   const snapshot = readFileSync(display.snapshot, 'utf8');
   assert.ok(![safe, report, snapshot].some(output => output.includes(MARKER)));
   assert.ok(!safe.includes(rejectMarker) && !snapshot.includes(rejectMarker));
   assert.ok(safe.includes(sha256(rejectMarker).slice(0, 12)) && report.includes(rejectMarker));
+  assert.ok(publicReport.includes(sha256(rejectMarker).slice(0, 12)) && !publicReport.includes(rejectMarker));
+  assert.ok(!publicReport.includes(MARKER) && !publicReport.includes('"raw"'));
+  const ci = workspace(registryInput(), marked, {
+    [`leaderboard/submissions/${baseFile}`]: poisoned,
+    [`leaderboard/submissions/${DAY}-unmapped.json`]: { ...poisoned, source_filter: { ...raw.source_filter, model_name: rejectMarker } },
+  });
+  child('public_workflow_diagnostics', ingest, ci.root, ['refresh', '--offline', ci.raw], 0, true);
+  assert.equal(readFileSync(join(ci.cache, 'refresh-public-report.json'), 'utf8'), publicReport);
+  assert(!existsSync(join(ci.cache, 'refresh-report.json')));
   stats.push({ action: 'free_text_guard', display_rejected: true, unmapped_hashed_in_summary: true, raw_only_in_report: true });
 
   const paths = workspace(registryInput(), feed(), {

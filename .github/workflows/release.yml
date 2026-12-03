@@ -15,6 +15,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      commit: ${{ steps.package.outputs.commit }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -42,11 +44,16 @@ jobs:
           path: e2e/artifacts/
           if-no-files-found: warn
       - name: Package the verified bytes
-        run: bash e2e/checks/release-assets.sh
+        id: package
+        run: |
+          bash e2e/checks/release-assets.sh "$GITHUB_REF_NAME"
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: verified-release-assets
-          path: .cache/wom/release-assets/
+          path: |
+            .cache/wom/release-assets/word-of-model-*.tgz
+            .cache/wom/release-assets/SHA256SUMS
           include-hidden-files: true
           if-no-files-found: error
 
@@ -64,9 +71,12 @@ jobs:
       - name: Attach artifacts to a draft only
         env:
           GH_TOKEN: ${{ github.token }}
+          VERIFIED_COMMIT: ${{ needs.verify.outputs.commit }}
         run: |
           cd release-assets
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha) == "$VERIFIED_COMMIT" ]]
           sha256sum --check SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" wom.mjs word-of-model-*.tgz SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" "word-of-model-${GITHUB_REF_NAME#v}.tgz" SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" \
             --notes 'Source-built bundle. See SHA256SUMS for the attached artifacts.'

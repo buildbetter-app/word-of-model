@@ -143,7 +143,8 @@ export async function run(args: string[], root = process.cwd()): Promise<unknown
         if (code !== 'EEXIST' && code !== 'ENOTEMPTY') throw error;
       }
       writeAtomic(join(cache, 'refresh-summary.md'), publication.summary);
-      writeAtomic(join(cache, 'refresh-report.json'), publication.report, 0o600);
+      writeAtomic(join(cache, 'refresh-public-report.json'), publication.publicReport);
+      if (process.env.GITHUB_ACTIONS !== 'true') writeAtomic(join(cache, 'refresh-report.json'), publication.report, 0o600);
       if (changed) writeAtomic(snapshotPath, jsonText(snapshot));
       return { changed, new_candidates: publication.newCandidates, catalog_version: snapshot.catalog_version,
         models: snapshot.models.length, results: snapshot.results.length };
