@@ -40,14 +40,16 @@ try {
   assert.equal(failure.stdout, '');
   assert.deepEqual(JSON.parse(failure.stderr), { event: 'config_error', variable: 'WOM_PUBLIC_ORIGIN' });
 
+  const port = '18879';
   const id = createContainer('--read-only', '--mount', 'type=volume,destination=/data',
-    '--publish', '127.0.0.1::8787', '-e', 'WOM_PUBLIC_ORIGIN=https://service.example', '-e', 'WOM_TRUSTED_PROXY_HOPS=0');
+    '--publish', `127.0.0.1::${port}`, '-e', `WOM_PORT=${port}`,
+    '-e', 'WOM_PUBLIC_ORIGIN=https://service.example', '-e', 'WOM_TRUSTED_PROXY_HOPS=0');
   docker('start', id);
   running = id;
   assert.equal(docker('inspect', '--format', '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}}', id).trim(), 'node true');
   assert.match(docker('exec', id, 'id', '-u').trim(), /^[1-9][0-9]*$/);
   assert.equal(docker('inspect', '--format', '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}{{end}}{{end}}', id).trim(), 'volume');
-  const bound = /^127\.0\.0\.1:([0-9]+)$/.exec(docker('port', id, '8787/tcp').trim());
+  const bound = /^127\.0\.0\.1:([0-9]+)$/.exec(docker('port', id, `${port}/tcp`).trim());
   assert(bound?.[1], 'Docker must publish only on loopback');
   const origin = new URL(`http://127.0.0.1:${bound[1]}`);
   await until(() => {
@@ -55,13 +57,15 @@ try {
     return log?.startsWith('{"event":"listening",') ? true : undefined;
   }, 'Container did not start');
   assert.deepEqual(httpValue(await http(box, origin, '/healthz'), 200, Health), { ok: true });
+  await until(() => docker('inspect', '--format', '{{.State.Health.Status}}', id).trim() === 'healthy' ? true : undefined,
+    'Docker did not report healthy on the configured port', 25_000);
   const mcp = await remote(box, origin, { modern: true });
   assertToolList(await mcp.listTools(undefined, REQUEST_OPTIONS));
   await mcp.close();
   docker('exec', id, 'node', '/app/wom.mjs', 'admin', '--db', '/data/wom.sqlite', 'backup', '/data/e15.sqlite');
   docker('cp', `${id}:/data/e15.sqlite`, join(transcript.dir, 'db', 'wom.sqlite'));
   result = 'passed';
-  console.log('E15 passed: non-root, read-only, data volume, health, tools/list, and missing-origin exit 2');
+  console.log('E15 passed: non-root, read-only, data volume, Docker healthy on WOM_PORT, tools/list, and missing-origin exit 2');
 } finally {
   try {
     if (running !== undefined) {

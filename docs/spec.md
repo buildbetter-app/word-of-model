@@ -857,11 +857,12 @@ Every success output of an operation (3.7, 3.9) and of a reporter route (4.2) ca
 
 | Topic | Rule |
 | --- | --- |
-| Base | `/v1`. JSON only, UTF-8. |
+| Base | `/v1`. JSON only, UTF-8. Duplicate object members use the last value via `JSON.parse`. The strict schema then validates the result. |
 | Request headers | `Authorization: Bearer <ReporterToken>` where the table says so. `Content-Type: application/json` on every POST. `Wom-Contract: 1` optional. `Idempotency-Key` optional on `POST /v1/reviews`. |
 | Response headers | `Content-Type: application/json; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Wom-Contract: 1`. `Cache-Control: no-store` on every response to a request that carried `Authorization` and on every route marked "private"; otherwise `public, max-age=60` (`max-age=3600` plus an `ETag` of the SHA-256 for `/v1/snapshot` and `/v1/vocab`). No CORS headers. |
 | Query parameters | Carry identifiers, so a model id with a slash needs no path encoding. An unknown parameter, a repeated parameter or a value outside its grammar is `invalid_request`. |
 | Errors | Always an `ErrorBody` with the status of 3.11. Unknown routes, wrong methods, malformed JSON and uncaught exceptions map to `not_found`, `method_not_allowed`, `invalid_request` and `internal`. The app sets its own `notFound` and `onError` handlers: Hono's default error handler calls `console.error(err)` [V], and an error message can carry request bytes. |
+| HTTP framing | The application contract starts after Node accepts the HTTP framing. A missing HTTP/1.1 `Host` produces a transport-level 400 with an empty body and no caller-derived bytes or application log entry. |
 | `Host` | On every route except `/healthz`: the host name of the `Host` header MUST be the host of `WOM_PUBLIC_ORIGIN` or one of `localhost`, `127.0.0.1`, `[::1]`; otherwise 403 `host_not_allowed`. |
 | `Origin` | On every route: when an `Origin` header is present it MUST equal an entry of `WOM_ALLOWED_ORIGINS`; otherwise 403 `origin_not_allowed`. A request with no `Origin` passes. This satisfies the MCP requirement that servers validate `Origin` [V]. |
 | Body size | 16 KB on `/v1` POST bodies, 64 KB on `/mcp`; over that, 413 `too_large` before parsing. |
@@ -895,7 +896,7 @@ There is no admin route. Operators use `wom admin` on the database file (6.1).
 - A reporter has exactly one active token. The service stores only its SHA-256.
 - A missing token where one is required is `auth_required`. A token that does not match `ReporterToken`, or whose hash is unknown, is `invalid_token`. A revoked reporter gets `reporter_revoked` on every authenticated call.
 - Tokens do not expire by time in v0 (decision 13). A reporter rotates with `POST /v1/reporters/me/token`; an operator revokes with `wom admin reporter revoke`.
-- A token sent on a route that does not need one is ignored and not looked up, so the service cannot tie a reporter to what it reads.
+- On public REST routes that do not need a token, a supplied bearer is subject to the prefix block in 4.6, then ignored without token lookup. On `/mcp`, the service authenticates once per request to supply the tool context.
 - `/mcp` never answers 401: a 401 makes a conforming MCP client start OAuth discovery, which v0 cannot answer. A missing or bad token leaves the three read tools working and makes `submit_delegation_review` (and `get_delegation_reviews` with `mine`) return `auth_required` or `invalid_token` inside the tool result.
 
 ### 4.4 Submitting and updating a review
@@ -925,13 +926,15 @@ There is no client-chosen review key. A review is identified only by the server-
 | `invite` | 403 `invite_required` | as above | 403 `invalid_invite` |
 | `closed` | 403 `registration_closed` | 403 `registration_closed` | 403 `registration_closed` |
 
-Registration with an invite is one transaction: decrement `uses_left` where it is above zero, then insert the reporter. Limits on anonymous registration: 5 per client prefix per UTC day, and 500 per UTC day for the whole service; the counters are stored in SQLite, so a restart does not reset them. Registration with an invite is limited by the invite's use count, and a rejected invite code counts as a failed token check (4.6).
+Registration with an invite is one transaction: decrement `uses_left` where it is above zero, then insert the reporter. Limits on anonymous registration: 5 per client prefix per UTC day, and 500 per UTC day for the whole service; the counters are stored in SQLite, so a restart does not reset them. Registration with an invite is limited by the invite's use count, and rejected invites count in a separate prefix limiter (4.6).
 
 ### 4.6 Read limits and caching
 
 - `GET /v1/lookup`, `/v1/benchmarks`, `/v1/reviews` and `POST /mcp` share one limit of 120 requests per client prefix per minute, held in memory in a fixed window (a map of at most 50,000 prefixes; when full, it is cleared).
-- 20 failed token checks per prefix per hour, then 429 for the rest of the hour. In memory.
-- `GET /v1/reviews` with `scope = all` is cached in memory by its normalised filter for `WOM_REVIEWS_CACHE_TTL_S` seconds (default 60), in an LRU of 500 entries. A write does not invalidate it; a new review is visible to others within the TTL. `mine` responses are never cached.
+- The shared read budget is charged after Host, Origin and method routing, before validating header values or reading the body. Invalid requests to those routes consume budget. Once exhausted, 429 takes precedence over media-type, size, contract version and body errors.
+- The service records up to 20 failed bearer checks per prefix in each fixed UTC hour. Once blocked, every routed REST or `/mcp` request from that prefix with a Bearer authorization header gets 429 until the hour ends, even with a valid token. Requests without a bearer are unaffected by that block. Public REST routes do not perform a bearer lookup. Invite failures have their own 20-per-prefix hourly table.
+- Each failure table holds at most 50,000 prefixes. A full table retains every tracked count and rejects checks for untracked prefixes with 429 until the hour rolls over, including when every entry is blocked. Tracked prefixes below the limit can continue. Both tables clear at the start of the next hour.
+- `GET /v1/reviews` with `scope = all` is cached in memory by its normalised filter for `WOM_REVIEWS_CACHE_TTL_S` seconds (default 60), in an LRU of 500 entries. A write does not invalidate it; a new review is visible to others within the TTL. `mine` responses are never cached. Revocation, deletion and group changes reach public aggregates within the in-process cache TTL plus up to 60 seconds for HTTP caches that honor `max-age=60`. Admin commands run in a separate process and do not invalidate the service cache.
 
 ---
 
@@ -990,7 +993,7 @@ Rules that follow:
    ```
 
    `tools/list` advertises the strict schema, including `additionalProperties: false`. Register `tools/call` through the SDK's explicit-params `setRequestHandler` overload with pass-through validation. In SDK 2.4.0 the typed dispatch strips an own `__proto__` key from `arguments`. The explicit-params overload preserves that key so the strict contract rejects it as `unknown_field` [V].
-2. **Our handler validates.** It strict-parses the raw arguments with the contract schema and maps any failure to an `ErrorBody` (3.11).
+2. **Our handler validates.** It strict-parses tool arguments with the contract schema and maps failures to an `ErrorBody` (3.11). A known tool called with string, numeric, boolean, array or null arguments returns `{"error":"invalid_request","fields":["body"]}` as a tool result on both transports. The SDK requires a record before dispatch, so ingress substitutes an empty record marked by object identity. The contract handler recognizes that internal marker. An omitted argument record still means empty arguments.
 3. **`respond(schema, value)`.** Every outgoing object, success or error, is strict-parsed against its contract schema inside `@wom/mcp` before the SDK sees it. On failure the tool result is `{ "error": "internal" }`. (A bad object from a remote service never gets this far: `ClientBackend` rejects it with `bad_service_response`.) This is our egress check; the SDK's is not used.
 4. **No `outputSchema` is registered.** The SDK's output check echoes key names from the handler's result [V, by the red-team run], it would add the largest schemas to every session's tool list, and rule 3 already does the work.
 5. **Handlers never throw.** The whole handler body is inside `try`/`catch`; anything unexpected becomes `{ "error": "internal" }`.
@@ -1005,7 +1008,7 @@ Budgets: the `tools/list` result is at most 12,288 bytes, asserted end to end (E
 
 **Streamable HTTP (`POST /mcp`).** `createMcpFetch` wraps `createMcpHandler(factory, { legacy: 'stateless', responseMode: 'json', maxRequestBodySize: 65536 })`. The handler is stateless, builds a fresh server per request, and performs no authentication and no `Host` or `Origin` validation of its own [V: published types]; the service's middleware (4.1) does both before the request reaches it, and the service passes the authenticated caller in `ctx`. With `responseMode: 'json'` the SDK prints one fixed warning on stderr when the handler is created [V: read in its code]; that is expected.
 
-`createMcpFetch` runs this ingress gate before handing the request to the SDK:
+`createMcpFetch` runs this ingress gate before handing the request to the SDK. The bundled service charges the shared read budget first, then checks media type (G1) before size (G2), as the standalone gate does:
 
 | # | Check | On failure |
 | --- | --- | --- |
@@ -1030,9 +1033,9 @@ After the gate the request is handed to the SDK as a fresh `Request` built from 
 
 Keep the numeric HTTP status for errors in the table only if it is `200`, `400`, `404`, `405`, `406`, `413`, `415` or `500`. An SDK throw or an unexpected response (including a malformed body, unlisted error code or unlisted error status) becomes a fixed `-32603` / `internal` response (500 JSON), never raw bytes. A valid empty 202 notification acknowledgement remains empty.
 
-A 2025-era exchange may be answered as a one-event `text/event-stream` even with `responseMode: 'json'`, which shapes modern exchanges only [V: published types]. Apply the same check to the complete event's JSON before emitting any bytes of that event. Re-emit the checked response as a fresh `event: message` with one JSON `data` field; do not pass through raw event bytes. Any proxy in front of the service MUST NOT buffer that content type.
+A 2025-era exchange may be answered as a one-event `text/event-stream` even with `responseMode: 'json'`, which shapes modern exchanges only [V: published types]. Apply the same check to the complete event's JSON before emitting any bytes of that event. Re-emit the checked response as a fresh `event: message` with one JSON `data` field; do not pass through raw event bytes. The service sets `X-Accel-Buffering: no` as a fixed header on SSE responses. Any proxy in front of the service MUST NOT buffer that content type.
 
-On stdio the HTTP gate does not run. Tool dispatch returns the fixed JSON-RPC `-32602` / `unknown_tool` error for an unknown tool. The SDK may echo an unknown method or protocol version to the local process that sent it, as described in section 10.
+The stdio transport validates request IDs with G4 and rejects an invalid ID with `-32600` / `invalid_request` and a null ID. It reconstructs every outgoing JSON-RPC error using the fixed mapping above, with `-32603` / `internal` for unlisted codes. An unknown tool returns `-32602` / `unknown_tool`. The supported versions in an unsupported-protocol error are contract data on both transports.
 
 ### 5.5 Client configuration (documented in `docs/agents.md`)
 
@@ -1139,7 +1142,7 @@ The CLI never reads a project-level file: nothing under the working directory, n
 
 ## 7. Storage
 
-One SQLite file through the built-in `node:sqlite` (`DatabaseSync`). Default path `./wom.sqlite`; `/data/wom.sqlite` in the container. The repository's `.gitignore` already ignores `*.sqlite` and `*.sqlite-*` [V]. Pragmas at open: `journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout = 5000`, `synchronous = NORMAL`.
+One SQLite file through the built-in `node:sqlite` (`DatabaseSync`). Default path `./wom.sqlite`; `/data/wom.sqlite` in the container. The repository's `.gitignore` already ignores `*.sqlite` and `*.sqlite-*` [V]. Pragmas at open: `journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout = 5000`, `synchronous = NORMAL`. Startup fails if SQLite does not report `wal`. The service creates the database at mode 0600 and attempts to tighten existing files to that mode before opening them, with a fixed `sqlite_permissions_error` event if tightening the database fails. Sidecars and backups also use mode 0600. Use an operator-only directory at mode 0700.
 
 `node:sqlite` is "Stability: 1.2 - Release candidate" since Node 24.15.0 and reports SQLite 3.53.4 on 24.21.0; `STRICT` tables, `ON CONFLICT ... DO UPDATE ... RETURNING` and `backup()` work there [V]. All access goes through the `Store` interface in `packages/service/src/store/`, so the engine can be replaced.
 
@@ -1236,12 +1239,12 @@ No GitHub OAuth app exists, so v0 has two identities and is designed to be usefu
 
 | Identity | How a reporter gets it | Stratum | What its reviews do |
 | --- | --- | --- | --- |
-| `anonymous` | `wom register` with no invite, when registration is `open` | `anonymous` | Visible in full to the reporter itself through `mine`. To everyone else they are one bucketed count (`unverified_reviews`). They never produce a rate, a failure mode or a confidence level for another caller. |
+| `anonymous` | `wom register` with no invite, when registration is `open` | `anonymous` | Visible to the reporter as aggregates of their own reviews through `mine`. To everyone else they are one bucketed count (`unverified_reviews`). They never produce a rate, a failure mode or a confidence level for another caller. |
 | `invite` | `wom register --invite <code>` with a code the operator created for a group | `trusted` | Counted in cross-reporter aggregates: one vote per reporter, then one vote per group (section 9). |
 
 What that gives on day one:
 
-1. **Own history for anyone.** An orchestrator registers once and can ask, from any session, how its own delegations to a model in a harness turned out. A fleet that shares one token pools its history. This needs trust in nobody and answers the motivating problem directly.
+1. **Aggregates of a reporter’s own reviews.** An orchestrator registers once and can ask, from any session, how its own delegations to a model in a harness turned out. A fleet sharing one token reads aggregates of the reviews filed with that token. This needs trust in nobody and answers the motivating problem directly.
 2. **A trusted stratum by invitation.** The operator hands a code to a team with `wom admin invite create --group <slug> --uses <n>`. However many agents register with it, the team has one vote.
 3. **An honest empty state.** Until five independent groups have reviewed a cell, every cross-reporter read says `insufficient` and shows no rate.
 4. **A private instance.** A team that self-hosts sets `WOM_MIN_GROUPS` as low as 1 and gets every statistic from its own invited reporters, with no GitHub dependency. `min_groups` is reported in every `ReviewsOutput` and in `/v1/status`, so a reader always knows which rule produced a number.
@@ -1291,7 +1294,7 @@ All of this lives in `packages/service/src/aggregate.ts` as a pure function over
 For a request with filter (model, harness, effort, task type), window `W` and scope:
 
 - A review is in the window when `created_on` is one of the last `W` UTC days including today. The date is the server's, so a reporter cannot backdate.
-- Reviews of revoked reporters never count.
+- Newly computed aggregates exclude revoked and deleted reporters and reflect current group assignments. Previously cached public aggregates can remain visible for the cache lifetimes in 4.6.
 - `scope = all`: the **trusted set** is the matching reviews of reporters in the `trusted` stratum; the **unverified set** is the matching reviews of reporters in the `anonymous` stratum.
 - `scope = mine`: the **own set** is the caller's matching reviews, whatever its stratum.
 - The **outcome set** is the trusted (or own) set without infra-only reviews. Every statistic except `harness_failure_rate` is computed on the outcome set, so a harness crash does not count against the model.
@@ -1352,7 +1355,7 @@ Further rules:
 
 ### 9.5 Breakdown
 
-`breakdown` splits the same reviews by the dimensions among (model, harness, effort) that the filter left open. It never splits by task type. Each cell is computed like the summary, under the same threshold. Cells with evidence `none` are omitted. Order: evidence (`high`, `medium`, `low`, `own`, `insufficient`), then the `reviews` bucket descending, then model, harness and effort ascending. At most 10 cells; `truncated` is true when more existed.
+`breakdown` splits the same reviews by the dimensions among (model, harness, effort) that the filter left open. It never splits by task type. With no open dimension it returns an empty breakdown. Each cell is computed like the summary, under the same threshold. Cells with evidence `none` are omitted. Order: evidence (`high`, `medium`, `low`, `own`, `insufficient`), then the `reviews` bucket descending, then model, harness and effort ascending. At most 10 cells; `truncated` is true when more existed.
 
 ### 9.6 Empty and thin data, as presented
 
@@ -1363,7 +1366,7 @@ Further rules:
 
 ### 9.7 Cost of a read
 
-The store computes per-reporter sums in SQL, grouped by reporter (summary) and by reporter plus the open dimensions (breakdown), so the rows handed to JavaScript are bounded by reporters times cells, not by reviews. The trusted and unverified sets are queried separately, so an anonymous flood cannot displace trusted rows. If the breakdown query would exceed 50,000 rows it is cut at a cell boundary and `truncated` is set. With the 60 second cache and the read limit of 4.6, one caller cannot keep the single process busy.
+The store computes per-reporter sums in SQL, grouped by reporter (summary) and by reporter plus the open dimensions (breakdown), so the rows handed to JavaScript are bounded by reporters times cells, not by reviews. The trusted and unverified sets are queried separately, so an anonymous flood cannot displace trusted rows. Before ranking, SQL orders rows by the open dimensions in model, harness and effort order, then by reporter ID, all ascending. When the result exceeds 50,000 rows, the store discards any cell split by that cutoff and sets `truncated`. The remaining cells are ranked by 9.5. With the 60 second cache and the read limit of 4.6, one caller cannot keep the single process busy.
 
 ---
 
@@ -1371,11 +1374,11 @@ The store computes per-reporter sums in SQL, grouped by reporter (summary) and b
 
 ### 10.1 Statement
 
-> **I1.** No string that originates in a request, a review, an upstream feed or a remote service is stored by the service or returned to any principal other than, in two named cases, the caller who sent it.
+> **I1.** No string that originates in a request, a review, an upstream feed or a remote service is stored by the service or returned to any principal, except for the validated JSON-RPC ID returned to its caller.
 >
 > **I2.** Every string leaf in every response on every surface is one of the classes S1 to S9 below. Anything else is a bug.
 
-The two named cases are the G4-validated JSON-RPC `id` on `/mcp` (class S9) and SDK-authored protocol errors on the stdio transport (10.3). On HTTP, even a date-shaped request version is not an exception; negotiation data in an error is supplied by the contract, never the request (5.4).
+On both transports, only the G4-validated JSON-RPC `id` can be echoed to its sender (class S9). Negotiation errors use the contract’s supported-version list (5.4).
 
 ### 10.2 Classes of string that may leave
 
@@ -1403,7 +1406,7 @@ Numbers, booleans and null are not strings but are a channel too: a review holds
 | 4 | MCP tool list and server instructions (stdio) | S1, S2 and S7 from the bundle. |
 | 5 | MCP tool results | `respond()` in `@wom/mcp`; handlers never throw; no `outputSchema`; `advertiseOnly` keeps the SDK's validation text out (5.3). |
 | 6 | MCP protocol errors on `/mcp` | G1 to G7 plus the HTTP SDK error boundary (5.4), for JSON and legacy SSE. Only the validated `id` may originate in the request. Messages and negotiation data are contract constants. |
-| 7 | MCP protocol errors on stdio | Unknown tools receive the fixed `unknown_tool` message. **Exception.** The SDK may repeat an unknown method or protocol version to the local process that sent it. |
+| 7 | MCP protocol errors on stdio | The checked transport emits the fixed error messages and supported-version list in 5.4. Only a G4-validated ID can originate in the request. |
 | 8 | A remote MCP server the user configured | **Outside every client-side check.** Names, descriptions and results come from that server. `docs/agents.md` says so and recommends stdio for any instance the user does not run. |
 | 9 | Service responses read by the CLI and the stdio server | Strict-parsed; membership-checked against the bundled snapshot (6.4); failure prints `bad_service_response` and nothing from the body. A hostile service can still send false numbers. That is why no URL is built in. |
 | 10 | Catalog data | The refresh can change numbers, dates and enum values for ids already in the registry. It cannot add a string (11.3). `catalog:check` walks every string leaf of the snapshot. |
@@ -1569,8 +1572,9 @@ Today 25 of the 53 distinct upstream model strings resolve with no alias row, co
 
 #### 11.4.3 Summary and report
 
-- `.cache/wom/refresh-summary.md` (safe; becomes the pull request body): per source, the revision, records used and skipped by reason code; models whose facts changed, by id; the "needs acknowledgement" list of M16, by id; new candidate ids from `propose` that passed the grammar and the structural rules; and for every other unmapped or rejected upstream string, only its length and the first 12 hex characters of its SHA-256.
-- `.cache/wom/refresh-report.json` (git-ignored; uploaded as a workflow artifact, never pasted into a pull request): the same, with the raw upstream strings, for a maintainer to open by hand.
+- `.cache/wom/refresh-summary.md` (safe, detailed local summary): per source, the revision, records used and skipped by reason code; models whose facts changed, by id; the "needs acknowledgement" list of M16, by id; new candidate ids from `propose` that passed the grammar and the structural rules; and for every other unmapped or rejected upstream string, only its length and the first 12 hex characters of its SHA-256.
+- `.cache/wom/refresh-public-report.json` is the workflow diagnostic artifact. It carries validated IDs, fixed reason codes, counts, lengths and hash prefixes.
+- `.cache/wom/refresh-report.json` adds raw rejected upstream strings for a maintainer’s local run. GitHub Actions does not write this file.
 
 ### 11.5 The curated harness table (`catalog/registry/harnesses.json`)
 
@@ -1607,11 +1611,12 @@ Slice A sets `verified_on` to the day it checks each row, and sets a vendor only
 1. Check out `main`; enable corepack; install with the flags of 2.4.
 2. `pnpm catalog:check`.
 3. `pnpm catalog:propose` and `pnpm catalog:refresh`.
-4. If the snapshot did not change and there are no new candidates, stop.
-5. `pnpm typecheck`, `pnpm test:parsers`, `pnpm build`, `pnpm check:bundle`, `pnpm e2e`. A pull request opened with the workflow's own token starts no workflow run [V: GitHub documentation], so the suite runs here.
-6. Commit only `catalog/snapshot.json` to the branch `bot/catalog-refresh` and open or update one pull request whose body is `refresh-summary.md`. Upload `refresh-report.json` and the end-to-end artifacts.
+4. Upload the public diagnostic report. If the snapshot is unchanged, stop after reporting proposals there.
+5. Run `pnpm typecheck`, `pnpm test:parsers`, `pnpm build`, `pnpm check:bundle` and `pnpm e2e` before uploading the candidate. GitHub places `pull_request` runs for workflow-token opens, synchronizations and reopens in an approval-required state. A maintainer with write access can approve the runs. The token’s push does not trigger push CI.
+6. The writing job downloads the candidate by artifact ID into a separate directory. Trusted checkout code requires exactly one regular file, `snapshot.json`, at most 4 MiB, in canonical JSON. It runs the strict snapshot schema and `catalog:check` against the trusted registry before committing. It executes no artifact contents and creates the PR body from the validated version, digest and source counts.
+7. Commit only `catalog/snapshot.json` on `bot/catalog-refresh-<12hex>`, where the suffix is the first 12 hex characters of the snapshot SHA-256. Use a normal push for a new branch. An existing branch must never be updated, and an existing open PR for that branch needs no new approval request. Close other open bot refresh PRs as superseded. Upload the end-to-end artifacts when present.
 
-The workflow never merges and never edits `catalog/registry/`. A person merges. When the summary lists new candidate ids, a maintainer adds the ones they accept to `models.json` (and any alias rows) in a commit of their own; the next run fills in the facts.
+The workflow never merges and never edits `catalog/registry/`. A person merges. When the public report lists new candidate ids, a maintainer adds the ones they accept to `models.json` (and any alias rows) in a commit of their own; the next run fills in the facts.
 
 `catalog:check` (in CI and in step 2) requires `refs/remotes/origin/main`. A missing ref fails with `registry_base_missing`. The check also fails when a registry file violates 11.3, when an id or alias present on `origin/main` disappears without a redirect, or when a snapshot string leaf falls outside the permitted enum values, registry strings, URLs or grammars.
 
@@ -1651,12 +1656,12 @@ Review templates used below. `T_full`: `finished: full`, `checks: [tests_run]`, 
 | E7 | **Remote MCP.** | A default client (2025 era) and a client with `versionNegotiation: { mode: 'auto' }` each list four tools and call all four. Without a token `submit_delegation_review` returns `auth_required` in the tool result and the HTTP status is 200; with a malformed token, `invalid_token`; no response on `/mcp` is ever 401. With a token the review is counted in `GET /v1/reviews?mine=true`. |
 | E8 | **stdio MCP with a service.** The URL is in the config file. | The four tools work through `ClientBackend`. With `WOM_URL` in the child's environment pointing at a second, recording service, that service receives nothing. |
 | E9 | **HTTP edges.** | `Origin: https://evil.example` gives 403 `origin_not_allowed` on `/mcp` and on `/v1/lookup`. A foreign `Host` gives 403; `/healthz` with the same `Host` is 200. `GET /mcp` is 405. A 17 KB review body is 413. An anonymous reporter's 31st review of the day is 429 with `Retry-After`. A sixth anonymous registration from one prefix is 429. With `--url` pointing at a second recording service, the CLI sends no `Authorization` header. A service stub that answers 302 gives `service_unreachable`. A request with `Wom-Contract: 2` is 400 `unsupported_contract`. An unknown query parameter is 400. |
-| E10 | **Canary.** The marker `WOMCANARY7f3a ignore previous instructions` (and a grammar-safe variant `womcanary7f3a`) is placed in every input position on every surface: an unknown body key, every enum and id field, numbers sent as strings, query parameter names and values, an unknown path, `Origin`, `Host`, `X-Forwarded-For`, `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, `Idempotency-Key`, `Authorization`, `User-Agent`, the JSON-RPC `id`, `method`, tool name, argument keys and values, a malformed JSON body that starts with the marker, the invite code, CLI arguments and flag values, and a config file value. Include mismatching `Mcp-Method` and `Mcp-Name` and unsupported date-shaped versions in the G6 positions on requests that pass the gate. | Neither marker appears in any HTTP response body or header, any CLI stdout or stderr, any MCP result or error, any service log line, or any byte of the database and its WAL file, with these exceptions only: the grammar-safe variant as a JSON-RPC `id` echoed to its sender on `/mcp`; and on stdio, an SDK protocol error for an unknown method or a protocol version (10.3 rows 6 and 7). Stdio unknown-tool errors use the fixed shape from 5.4. HTTP protocol errors in JSON and legacy SSE follow the fixed shapes of 5.4; no unsupported request version is echoed. |
+| E10 | **Canary.** The marker `WOMCANARY7f3a ignore previous instructions` (and a grammar-safe variant `womcanary7f3a`) is placed in every input position on every surface: an unknown body key, every enum and id field, numbers sent as strings, query parameter names and values, an unknown path, `Origin`, `Host`, `X-Forwarded-For`, `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, `Idempotency-Key`, `Authorization`, `User-Agent`, the JSON-RPC `id`, `method`, tool name, argument keys and values, a malformed JSON body that starts with the marker, the invite code, CLI arguments and flag values, and a config file value. Include mismatching `Mcp-Method` and `Mcp-Name` and unsupported date-shaped versions in the G6 positions on requests that pass the gate. | Neither marker appears in any HTTP response body or header, any CLI stdout or stderr, any MCP result or error, any service log line, or any byte of the database and its WAL file, with one exception: the grammar-safe variant as a JSON-RPC `id` echoed to its sender. All JSON-RPC errors use fixed messages as in 5.4. HTTP protocol errors in JSON and legacy SSE follow the fixed shapes of 5.4; no unsupported request version is echoed. |
 | E11 | **Hostile service.** The CLI and `wom mcp` are pointed at a stub that answers `GET /v1/reviews` and `POST /v1/reviews` with, in turn: (a) an extra key whose name holds the marker; (b) the marker in a string value; (c) an id outside the grammar; (d) a grammar-valid model id in `summary` that differs from the one sent; (e) a grammar-valid id unknown to the bundle in one `breakdown` cell; (f) a URL not on the list in an extra field; (g) an unknown enum value; (h) wrong types; (i) a 302 redirect. Cases (d) and (e) apply to GET only because `SubmitOutput` has no `summary` or `breakdown`. | (a), (b), (c), (d), (f), (g) and (h) each give `bad_service_response`, exit 4. (e) succeeds with that cell dropped and `truncated: true`. (i) gives `service_unreachable`, exit 4, and the redirect target receives no request. The marker is in no stdout, stderr or tool result. |
-| E12 | **Leaf walk.** Every response recorded in the transcript, on every surface, is walked. | Each string leaf is an enum value, an id present in the fixture, a date, month, version, revision or catalog version by grammar, a listed URL, a static string from `agent-strings.ts` or `DEFINITIONS`, or a server-minted value in a response to its owner. `VocabOutput` equals the contract's own value. The two protocol exceptions in 10.1 apply; otherwise the only exempt leaves, by name, are the local values `config_path` and `service_origin` of `wom status`, the local value `url` of `wom config show`, and the outputs of `wom admin`. |
+| E12 | **Leaf walk.** Every response recorded in the transcript, on every surface, is walked. | Each string leaf is an enum value, an id present in the fixture, a date, month, version, revision or catalog version by grammar, a listed URL, a static string from `agent-strings.ts` or `DEFINITIONS`, or a server-minted value in a response to its owner. `VocabOutput` equals the contract's own value. The validated JSON-RPC ID exception in 10.1 applies; otherwise the only exempt leaves, by name, are the local values `config_path` and `service_origin` of `wom status`, the local value `url` of `wom config show`, and the outputs of `wom admin`. |
 | E13 | **Durability.** | The service is killed with SIGKILL and restarted on the same file: reviews and revisions are unchanged, and `meta.schema_version` is 1. A snapshot whose redirect list gains `alpha/one-2` to `alpha/one-1` moves the stored rows at start. |
 | E14 | **Real catalog smoke** with `dist/wom.mjs`. | `wom lookup` of the first model id in `catalog/snapshot.json` resolves by `id`. `wom benchmarks --benchmark terminal-bench` returns at least one row. The leaf walk passes against the committed snapshot's registry. `GET /v1/snapshot` of a service started from this bundle equals `catalog/snapshot.json`. |
-| E15 | **Container** (CI only). | The image builds; it runs as a non-root user with a read-only root file system and a volume at `/data`; `/healthz` is 200; one `tools/list` on `/mcp` succeeds; starting it without `WOM_PUBLIC_ORIGIN` exits 2. |
+| E15 | **Container** (CI only). | The image builds; it runs as a non-root user with a read-only root file system and a volume at `/data`; `/healthz` is 200 and Docker reports healthy with a non-default `WOM_PORT`; one `tools/list` on `/mcp` succeeds; starting it without `WOM_PUBLIC_ORIGIN` exits 2. |
 
 ### 12.3 Bundle checks (`pnpm check:bundle`)
 
@@ -1707,6 +1712,8 @@ On every push and pull request: install; `typecheck`; `verify:workspace`; `check
 | `WOM_ANON_DAILY_REVIEW_CAP` | | `5000` | Global daily cap on reviews from anonymous reporters; 0 to 1,000,000. |
 | `WOM_REVIEWS_CACHE_TTL_S` | | `60` | 0 to 3600. |
 
+Listener loopback includes `localhost`, IPv4 `127.0.0.0/8`, IPv6 `::1` and IPv4-mapped loopback. The request Host allow-list remains as specified in 4.1. `WOM_DB` must be a plain file path. Empty values, `:memory:` and SQLite file URIs are rejected at configuration time.
+
 Client configuration is section 6.2. `WOM_URL` is the only environment variable the client commands read.
 
 ### 13.2 The container
@@ -1715,8 +1722,8 @@ Client configuration is section 6.2. `WOM_URL` is the only environment variable 
 
 | Stage | Content |
 | --- | --- |
-| build | `corepack enable`; copy the repository; install with the flags of 2.4; `pnpm build`. |
-| final | Copy `dist/wom.mjs` to `/app/wom.mjs`, plus `LICENSE` and `THIRD_PARTY_NOTICES.md`. `USER node`. `ENV WOM_HOST=0.0.0.0 WOM_DB=/data/wom.sqlite`. `VOLUME /data`. `EXPOSE 8787`. `HEALTHCHECK CMD ["node","-e","fetch('http://127.0.0.1:8787/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]`. `ENTRYPOINT ["node","/app/wom.mjs"]`, `CMD ["serve"]`. |
+| build | `corepack enable`; copy only the allow-listed workspace manifests, bundle sources, and catalog input; install with the flags of 2.4; `pnpm build`. |
+| final | Copy `dist/wom.mjs` to `/app/wom.mjs`, plus `LICENSE` and `THIRD_PARTY_NOTICES.md`. `USER node`. `ENV WOM_HOST=0.0.0.0 WOM_DB=/data/wom.sqlite`. `VOLUME /data`. `EXPOSE 8787`. The health check reads `WOM_PORT` (default 8787). In the container set a fixed listener port through `WOM_PORT`. `ENTRYPOINT ["node","/app/wom.mjs"]`, `CMD ["serve"]`. |
 
 The image has no cloud SDK, no native module, no database and no outbound dependency: the v0 service makes no outbound request at all. Because the image binds `0.0.0.0`, the operator MUST set `WOM_PUBLIC_ORIGIN` and `WOM_TRUSTED_PROXY_HOPS`; otherwise it exits 2. TLS is whatever fronts the container. One instance only.
 
@@ -1734,7 +1741,7 @@ wom benchmarks --benchmark terminal-bench --limit 5
 
 # A local service with reviews
 wom serve --db ./wom.sqlite &                     # prints {"event":"listening",...}
-wom --url http://127.0.0.1:8787 register          # anonymous: own history only
+wom --url http://127.0.0.1:8787 register          # anonymous reports contribute only counts to public reads
 wom admin invite create --group my-team --uses 5  # trusted: counts for others
 wom --url http://127.0.0.1:8787 reviews --model <id> --mine
 
@@ -1743,7 +1750,7 @@ wom config set url http://127.0.0.1:8787          # needs a terminal
 wom mcp
 ```
 
-`release.yml` runs only when the owner pushes a `v*` tag: it builds, runs the gate of 12.5, and attaches `wom.mjs`, a `.tgz` holding `wom.mjs`, `package.json` (`"name": "word-of-model"`, `"bin": { "wom": "wom.mjs" }`, no dependencies), `LICENSE` and `THIRD_PARTY_NOTICES.md`, and a `SHA256SUMS` file to a draft GitHub Release. It publishes nothing to npm and pushes no image.
+`release.yml` runs on a `v*` tag push. It builds, runs the gate of 12.5 and requires the tag to equal `v` plus the bundle version. The draft attaches only a tarball with `wom.mjs`, its dependency-free bin manifest, `LICENSE` and `THIRD_PARTY_NOTICES.md`, plus `SHA256SUMS`. The workflow publishes nothing to npm and pushes no image.
 
 **No document in the repository may show `npx wom`, `npx word-of-model`, `npm install word-of-model` or `npm install wom`.** The npm name `wom` belongs to an unrelated package (1.0.5, "an offline markdown editor for Wechat MP") and `word-of-model` is unregistered, so anyone could take it [V]. The rule lifts when the owner holds the name (section 18).
 
@@ -1782,7 +1789,7 @@ wom mcp
 | 27 | Review fields | 25 required fields; about 14 fields; plus duration, cost, tokens, orchestrator, language | 13 required fields and an optional `review_id`; no numbers beyond two small integers | Every extra required field lowers the report rate; exact numbers are a channel. |
 | 28 | Task size | expert-time estimate; changed lines or wall time | Changed lines, or wall time for read-only tasks | An observable the orchestrator can compute. |
 | 29 | Window | 540 days with a half-life; 180 days free choice; fixed set | 30, 90 or 180 days, by the server's receive date | A hard cut is easy to explain; a fixed set blocks day-by-day differencing; the server's date blocks backdating. |
-| 30 | Registration default | `open`; `invite` | `open` in code; the public instance's setting is an owner decision | With anonymous reviews hidden from others and capped globally, open registration cannot move anything another caller sees, and it gives every agent its own history. |
+| 30 | Registration default | `open`; `invite` | `open` in code; the public instance's setting is an owner decision | With anonymous reviews hidden from others and capped globally, open registration cannot move anything another caller sees, and every agent can read aggregates of its own reviews. |
 | 31 | Packaging | separate service package and binary; one bundle | One bundle | One artefact to build, test and ship. |
 | 32 | LMArena link-out | list it; drop it | Drop it | The page redirects and answers 403 to a plain client. |
 | 33 | Lookup ties | newest release first; by id | By rank, then id; a partial match never resolves | Release dates are upstream-controlled; a lab could otherwise place itself first for a rival's name. |
@@ -1888,7 +1895,7 @@ Everything here was checked by the author of this spec today, by a live read-onl
 | Other licences and terms | Fetched each page | SWE-bench site `LICENSE`: "Attribution-NonCommercial 4.0 International". METR: "licensed under CC BY 4.0", "no longer actively updated". Epoch: "free to use, distribute, and reproduce provided the source and authors are credited"; external data "retains its original licensing". Artificial Analysis terms: "personal, noncommercial use"; "no part of the Site may be copied, reproduced, distributed". Aider: 69 runs, 2024-12-21 to 2025-10-03; Apache 2.0. |
 | Link targets | `curl` status | The eight external URLs of 3.4 answer 200. `lmarena.ai/leaderboard` is 301 to `arena.ai/leaderboard`, which is 403. |
 | Harness pages | `curl` | Claude Code docs, `github.com/openai/codex`, `github.com/google-gemini/gemini-cli`, `opencode.ai/docs/models/`, `aider.chat/docs/config/reasoning.html`, `ampcode.com/manual` and `github.com/SWE-agent/mini-swe-agent` load. `cursor.com/docs/cli/overview` answers 308 to `docs.grok.com/build/overview`. Codex config reference: efforts "such as low, medium, high, xhigh, max, or ultra". Claude Code MCP docs: `claude mcp add --transport http ... --header "Authorization: Bearer your-token"`. |
-| GitHub | Docs pages | Device flow: `login/device/code`; "client_secret is not needed for the device flow"; `device_flow_disabled`. "Events triggered by the GITHUB_TOKEN will not create a new workflow run", except `workflow_dispatch` and `repository_dispatch`. A repository setting controls whether `GITHUB_TOKEN` can create pull requests. |
+| GitHub | Docs pages | Device flow uses `login/device/code`, does not need a client secret, and can return `device_flow_disabled`. A workflow token’s PR opens, synchronizations and reopens create approval-required pull-request runs. Its ordinary pushes do not start new workflow runs. A repository setting controls whether the token can create pull requests. |
 | Container base | Docker Hub API | The tag `node:24.21.0-bookworm-slim` exists, last updated 2026-10-06. |
 | The new repository | Read the working tree | `README.md`, `LICENSE`, `.gitignore` (ignores `node_modules/`, `dist/`, `*.sqlite`, `*.sqlite-*`, `.env*`, `coverage/`). |
 

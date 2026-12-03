@@ -2,9 +2,11 @@
 
 Word of Model is an open catalog of AI models, coding harnesses, and public benchmark results. Before delegating work, look up the model and check what has been measured. After verifying the work, record a structured review of what happened. Word of Model reports evidence; it does not rank models or tell an agent which one to choose.
 
-**Word of Model launches with zero reviews.** Anonymous reporters can read their own history, but their reports contribute only a bucketed count to public reads. Public rates stay empty until invited reporters from enough independent groups review the same selection (five groups by default). `none` and `insufficient` mean there is no usable review evidence, not that a model performed well or poorly. Benchmarks are available from day one.
+**Word of Model launches with zero reviews.** Anonymous reporters can read aggregates of their own reviews. Their reports contribute only a bucketed count to public reads. Public rates stay empty until invited reporters from enough independent groups review the same selection (five groups by default). `none` and `insufficient` mean there is no usable review evidence, not that a model performed well or poorly. Benchmarks are available from day one.
 
 One build produces the `wom` CLI, the `wom mcp` stdio server, and the `wom serve` HTTP service (REST and Streamable HTTP MCP). Catalog and benchmark commands work offline. Review commands use only a service origin you configure.
+
+Build from source and run your own service for reviews, since v0 has no hosted instance, npm release, published container image, or GitHub sign-in for reporters.
 
 ## Quick start
 
@@ -24,15 +26,16 @@ wom benchmarks --benchmark terminal-bench --limit 5
 Run a local service in another terminal from the checkout:
 
 ```sh
-node dist/wom.mjs serve --db ./wom.sqlite
+install -d -m 0700 ./wom-data
+node dist/wom.mjs serve --db ./wom-data/wom.sqlite
 ```
 
-It prints a JSON `listening` line. In the first terminal, use the explicit loopback origin of that instance:
+Keep the database and backups in that operator-only directory. The service prints a JSON `listening` line. In the first terminal, use the explicit loopback origin of that instance:
 
 ```sh
 service_origin='http://127.0.0.1:8787'  # Change this if you start it on another port.
-wom --url "$service_origin" register  # anonymous: own history only
-wom admin --db ./wom.sqlite invite create --group my-team --uses 5
+wom --url "$service_origin" register  # anonymous reports contribute only counts to public reads
+wom admin --db ./wom-data/wom.sqlite invite create --group my-team --uses 5
 wom --url "$service_origin" reviews --mine
 # To narrow this to a model, add --model followed by a canonical id from lookup.
 

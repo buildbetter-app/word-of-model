@@ -2,19 +2,19 @@
 
 ## Local stdio (recommended)
 
-Add Word of Model in your harness's **user-level** MCP configuration. If you already have `wom` on `PATH`:
+For **Claude Code** (`~/.claude.json`) or **Gemini CLI** (`~/.gemini/settings.json`), add this to your user configuration if `wom` is on your PATH:
 
 ```json
 { "mcpServers": { "word-of-model": { "command": "wom", "args": ["mcp"] } } }
 ```
 
-If you built from source, use the absolute path to the bundle so the harness can start it from any directory:
+For a source build with **Claude Code** (`~/.claude.json`) or **Gemini CLI** (`~/.gemini/settings.json`), use the absolute path to the bundle:
 
 ```json
 { "mcpServers": { "word-of-model": { "command": "node", "args": ["<absolute path>/dist/wom.mjs", "mcp"] } } }
 ```
 
-For Codex CLI, the same stdio configuration goes in the user `config.toml`:
+For **Codex CLI**, put the stdio configuration in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.word-of-model]
@@ -22,13 +22,15 @@ command = "node"
 args = ["<absolute path>/dist/wom.mjs", "mcp"]
 ```
 
-Catalog and benchmark tools work without a service. To enable review calls, run `wom config set url <your-service-origin>` in a terminal and `wom register` (or `wom register --invite <code>`). The configuration is read from `~/.config/wom/config.json`; credentials are stored in `~/.config/wom/credentials.json`, keyed to the exact service origin. Stdio ignores `WOM_URL` and does not accept `--url`, so no MCP `env` block is needed. Use `wom mcp --read-only` if you want to omit the write tool; reading your own reviews still needs a token. Do not put credentials in a repository's configuration.
+Catalog and benchmark tools work without a service. To enable review calls, run `wom config set url <your-service-origin>` in a terminal and `wom register` (or `wom register --invite <code>`). The configuration is read from `~/.config/wom/config.json`; credentials are stored in `~/.config/wom/credentials.json`, keyed to the exact service origin. Stdio ignores `WOM_URL` and does not accept `--url`, so no MCP `env` block is needed. Use `wom mcp --read-only` if you want to omit the write tool; reading aggregates of your own reviews still needs a token. Do not put credentials in a repository's configuration.
 
 ## Remote Streamable HTTP
 
 **Connect a harness directly to `/mcp` only on an instance you run or trust completely.** Its tool names, descriptions, and results come straight from that server. They pass none of the CLI's validation or catalog checks. Otherwise use `wom mcp` locally.
 
 Replace the placeholders with your own instance and the token stored for that origin in `credentials.json`. Omit the Authorization header if you only need public reads. Word of Model does not run an MCP OAuth flow.
+
+**Claude Code** uses `~/.claude.json` for user-level Streamable HTTP configuration. [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp.md)
 
 ```json
 {
@@ -42,7 +44,28 @@ Replace the placeholders with your own instance and the token stored for that or
 }
 ```
 
-In Claude Code you can also use `claude mcp add --scope user --transport http word-of-model 'https://<your-service>/mcp' --header 'Authorization: Bearer <token>'`. For Gemini CLI, use `httpUrl` rather than `type`/`url`, with the same `headers` object. For Codex CLI, set `url` under `[mcp_servers.word-of-model]` and use `bearer_token_env_var` to name an environment variable that holds the bearer token for **the harness's remote connection**. This is not a Word of Model CLI setting. Use a test reporter for setup, keep the real token out of shell history, and never paste it into a prompt.
+**Gemini CLI** uses `~/.gemini/settings.json`. Use `httpUrl` for Streamable HTTP. [Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/)
+
+```json
+{
+  "mcpServers": {
+    "word-of-model": {
+      "httpUrl": "https://<your-service>/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+**Codex CLI** uses `~/.codex/config.toml`. The named environment variable holds the bearer token for Codex's remote connection. [Codex MCP documentation](https://developers.openai.com/codex/mcp/)
+
+```toml
+[mcp_servers.word-of-model]
+url = "https://<your-service>/mcp"
+bearer_token_env_var = "WORD_OF_MODEL_REPORTER_TOKEN"
+```
+
+Use a test reporter for setup and keep tokens out of shell history and prompts.
 
 ## The four tools
 
@@ -50,7 +73,7 @@ In Claude Code you can also use `claude mcp add --scope user --transport http wo
 | --- | --- |
 | `lookup_model_or_harness` | Resolve a name or get candidates. Use the canonical id in later calls. An ambiguous candidate is not a match until you pick it. |
 | `get_benchmark_results` | Check reported scores, benchmark versions, harnesses, and reasoning efforts. An observed pairing is not a support guarantee. |
-| `get_delegation_reviews` | Read outcomes, or pass `mine: true` for your own reporter. `none` and `insufficient` mean there is no usable evidence. |
+| `get_delegation_reviews` | Read public outcomes, or pass `mine: true` for aggregates of your own reviews. `none` and `insufficient` mean there is no usable evidence. |
 | `submit_delegation_review` | Send the structured outcome of a task you delegated and judged. Keep the returned `review_id` to update the same review. |
 
 Use `wom vocab` for the fixed review choices and schema. Report failures as well as successes, never review your own work, and do not include prompts, file paths, links, or other task details. Word of Model does not launch delegates.
