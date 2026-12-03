@@ -15,14 +15,11 @@ export const maybeJson = (text: string): unknown => {
   try { return JSON.parse(text) as unknown; } catch { return undefined; }
 };
 
-/** The three named stdio protocol exceptions, not an exemption for tool results or the entire error. */
+/** The remaining SDK-authored stdio protocol exceptions. */
 export function stdioException(request: RecordValue | undefined, rpc: RecordValue, path: string, value: string): boolean {
   if (!request || rpc.id !== request.id) return false;
   const params = maybeObject(request.params);
   const error = maybeObject(rpc.error);
-  if (request.method === 'tools/call' && (params?.name === CANARY || params?.name === SAFE_CANARY)) {
-    return path === 'error.message' && error?.code === -32602 && value === `Tool ${params.name} not found`;
-  }
   if (request.method === CANARY || request.method === SAFE_CANARY) {
     return path === 'error.message' && error?.code === -32601 &&
       (value === 'Method not found' || value === `Method ${request.method} not found`);

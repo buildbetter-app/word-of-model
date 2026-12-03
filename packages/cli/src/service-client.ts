@@ -9,6 +9,7 @@ import {
   ReporterDeleted,
   ReporterView,
   REVIEWS_RESPONSE_MAX_BYTES,
+  SERVICE_RESPONSE_MAX_BYTES,
   StatusOutput,
   TokenRotated,
   WomError,
@@ -18,7 +19,6 @@ import type { ZodType } from 'zod';
 
 import type { ClientFiles } from './config.ts';
 
-const MAX_SERVICE_RESPONSE_BYTES = 64 * 1024;
 type Route = '/v1/status' | '/v1/reviews' | '/v1/reporters' | '/v1/reporters/me' | '/v1/reporters/me/token';
 
 type RequestOptions = {
@@ -145,6 +145,7 @@ export class ServiceClient {
     const url = new URL(path, origin);
     if (options.query !== undefined) url.search = options.query.toString();
     const credential = options.authenticated ? this.#files.credential(origin) : undefined;
+    if (options.authenticated && credential === undefined) throw new WomError('auth_required');
     const headers = new Headers({
       'Wom-Contract': String(CONTRACT_VERSION),
       'User-Agent': `wom/${this.#version}`,
@@ -168,7 +169,7 @@ export class ServiceClient {
         }
         const limit = method === 'GET' && path === '/v1/reviews' && response.ok
           ? REVIEWS_RESPONSE_MAX_BYTES
-          : MAX_SERVICE_RESPONSE_BYTES;
+          : SERVICE_RESPONSE_MAX_BYTES;
         json = await responseJson(response, limit);
       } catch (error) {
         if (error instanceof WomError) throw error;
@@ -183,10 +184,7 @@ export class ServiceClient {
       }
       const parsed = schema.safeParse(json);
       if (!successStatuses.includes(response.status) || !parsed.success) badResponse();
-      if (options.authenticated) {
-        if (credential === undefined) throw new WomError('auth_required');
-        if ('reporter_id' in parsed.data && parsed.data.reporter_id !== credential.reporter_id) badResponse();
-      }
+      if (credential !== undefined && 'reporter_id' in parsed.data && parsed.data.reporter_id !== credential.reporter_id) badResponse();
       return parsed.data;
     }
     return unreachable();

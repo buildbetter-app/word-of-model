@@ -56,6 +56,19 @@ export const FOREIGN_MODEL = `alpha/${SAFE_CANARY}`;
 export type HostileCase = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i';
 export const HOSTILE_CASES: readonly HostileCase[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
 
+function reviewQuery(params: URLSearchParams): ReviewsInput {
+  const query = Object.fromEntries(params);
+  assert.equal(Object.keys(query).length, params.size, 'Duplicate review query parameter');
+  const { window_days, mine } = query;
+  assert(window_days === undefined || /^(0|[1-9]\d*)$/.test(window_days));
+  assert(mine === undefined || mine === 'true' || mine === 'false');
+  return ReviewsInput.parse({
+    ...query,
+    window_days: window_days === undefined ? undefined : Number(window_days),
+    mine: mine === undefined ? undefined : mine === 'true',
+  });
+}
+
 export function hostileReply(runCase: HostileCase, redirectTo: URL): (request: Wire) => Promise<StubReply> {
   const can = createCannedBackend();
   return async (request) => {
@@ -64,7 +77,7 @@ export function hostileReply(runCase: HostileCase, redirectTo: URL): (request: W
     const submit = request.method === 'POST';
     const value = submit
       ? await can.submitReview(ReviewInput.parse(JSON.parse(request.body)))
-      : await can.getReviews(ReviewsInput.parse(Object.fromEntries(url.searchParams)));
+      : await can.getReviews(reviewQuery(url.searchParams));
     const status = submit ? 201 : 200;
     switch (runCase) {
       case 'a': return { status, json: { ...value, [CANARY]: 1 } };
@@ -97,7 +110,7 @@ export async function cannedReply(request: Wire): Promise<StubReply> {
   const query = Object.fromEntries(url.searchParams);
   if (url.pathname === '/v1/lookup') return { status: 200, json: await backend.lookup(LookupInput.parse({ query: query.q })) };
   if (url.pathname === '/v1/benchmarks') return { status: 200, json: await backend.getBenchmarks(BenchmarksInput.parse(query)) };
-  if (url.pathname === '/v1/reviews' && request.method === 'GET') return { status: 200, json: await backend.getReviews(ReviewsInput.parse(query)) };
+  if (url.pathname === '/v1/reviews' && request.method === 'GET') return { status: 200, json: await backend.getReviews(reviewQuery(url.searchParams)) };
   if (url.pathname === '/v1/reviews' && request.method === 'POST') return { status: 201, json: await backend.submitReview(ReviewInput.parse(JSON.parse(request.body))) };
   return { status: 404, json: { error: 'not_found' } };
 }

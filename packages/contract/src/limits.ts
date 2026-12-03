@@ -48,6 +48,8 @@ export const TOOLS_LIST_MAX_BYTES = 12288;
  * `structuredContent`; the limit is on the text, not on the two together.
  */
 export const REVIEWS_RESPONSE_MAX_BYTES = 12288;
+/** The client byte cap on all other HTTP response bodies, including errors. */
+export const SERVICE_RESPONSE_MAX_BYTES = 65536;
 
 export const HTTP_TIMEOUT_MS = 10000;
 

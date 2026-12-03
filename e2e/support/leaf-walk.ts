@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   BenchmarksOutput, CatalogVersion, DEFINITIONS, ENUMS, ErrorBody, EXIT_CODE, Health, IsoDate,
-  JSONRPC_UNSUPPORTED_PROTOCOL_VERSION, LookupOutput, Month, OPERATION_SCHEMAS, PartialDate, ReporterDeleted,
+  JSONRPC_GATE_MESSAGES, JSONRPC_UNSUPPORTED_PROTOCOL_VERSION, LookupOutput, Month, OPERATION_SCHEMAS, PartialDate, ReporterDeleted,
   ReporterId, ReporterView, Registered, ReviewId, ReviewsOutput, Revision, SERVICE_NAME, SERVER_INSTRUCTIONS,
   ServiceUrl, Snapshot, StatusOutput, SubmitOutput, TOOLS, TokenRotated, URLS, Version, VOCAB, VocabOutput, REVIEWS_RESPONSE_MAX_BYTES,
 } from '@wom/contract';
@@ -199,6 +199,12 @@ function rpc(rpc: Record<string, unknown>, request: Record<string, unknown> | un
   const error = object(rpc.error);
   keys(error, ['code', 'message'], ['data']);
   if (isStdio) {
+    if (request?.method === 'tools/call' && error.code === -32602) {
+      const name = maybeObject(request.params)?.name;
+      assert(step.scenario === 'E10' && typeof name === 'string' && !TOOLS.some((tool) => tool.name === name));
+      assert.deepEqual(error, { code: -32602, message: JSONRPC_GATE_MESSAGES.unknown_tool });
+      return;
+    }
     assert(stdioException(request, rpc, 'error.message', error.message as string), 'Unexpected stdio protocol error');
     if (Object.hasOwn(error, 'data')) {
       const detail = object(error.data);

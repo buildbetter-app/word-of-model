@@ -167,7 +167,7 @@ async function localCanaries(box: Sandbox, server: ServiceProcess, reporter: Reg
   local.notify({ jsonrpc: '2.0', method: 'notifications/initialized' });
   for (const marker of [CANARY, SAFE_CANARY]) {
     const reply = await local.exchange(rpc(21, 'tools/call', { name: marker, arguments: {} }));
-    assert.equal(object(reply.error).code, -32602);
+    assert.deepEqual(reply.error, { code: -32602, message: JSONRPC_GATE_MESSAGES.unknown_tool });
     assert.equal(object((await local.exchange(rpc(22, marker))).error).code, -32601);
     for (const args of [{ ...FULL, [marker]: true }, Object.fromEntries(REVIEW_FIELDS.map((field) => [field, badValue(field, marker)]))]) {
       const result = await local.exchange(rpc(23, 'tools/call', { name: TOOL_NAMES[3], arguments: args }));
