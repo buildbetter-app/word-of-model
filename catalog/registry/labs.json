@@ -1,0 +1,16 @@
+[
+  { "id": "alibaba", "models_dev_provider": "alibaba" },
+  { "id": "anthropic", "models_dev_provider": "anthropic" },
+  { "id": "cohere", "models_dev_provider": "cohere" },
+  { "id": "deepseek", "models_dev_provider": "deepseek" },
+  { "id": "google", "models_dev_provider": "google" },
+  { "id": "meta", "models_dev_provider": "meta" },
+  { "id": "minimax", "models_dev_provider": "minimax" },
+  { "id": "mistral", "models_dev_provider": "mistral" },
+  { "id": "moonshotai", "models_dev_provider": "moonshotai" },
+  { "id": "openai", "models_dev_provider": "openai" },
+  { "id": "reflection", "models_dev_provider": "reflection" },
+  { "id": "xai", "models_dev_provider": "xai" },
+  { "id": "xiaomi", "models_dev_provider": "xiaomi" },
+  { "id": "zhipuai", "models_dev_provider": "zhipuai" }
+]

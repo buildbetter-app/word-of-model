@@ -1,0 +1,21 @@
+{
+  "terminal-bench": {
+    "anthropic/glm-5.3": "zhipuai/glm-5.3",
+    "dashscope/qwen4-max": "alibaba/qwen4-max",
+    "gemini/gemini-3.1-pro-preview": "google/gemini-3.1-pro-preview",
+    "gemini/gemini-3.7-flash": "google/gemini-3.7-flash",
+    "gemini/gemini-3.8-flash": "google/gemini-3.8-flash",
+    "gemini/gemini-4-argon": "google/gemini-4-argon",
+    "gemini/gemini-4-carbon": "google/gemini-4-carbon",
+    "gemini/gemini-4-hydrogen": "google/gemini-4-hydrogen",
+    "gemini/gemini-4-neon": "google/gemini-4-neon",
+    "openrouter/deepseek/deepseek-v4-pro-0813": "deepseek/deepseek-v4-pro-0813",
+    "openrouter/minimax/minimax-m3": "minimax/minimax-m3",
+    "openrouter/mistralai/mistral-large-4-0": "mistral/mistral-large-4",
+    "openrouter/moonshotai/kimi-k3": "moonshotai/kimi-k3",
+    "openrouter/reflection/beam-1.0-501b-a23b": "reflection/beam-1.0-501b-a23b",
+    "openrouter/xiaomi/mimo-v2.6-flash": "xiaomi/mimo-v2.6-flash",
+    "openrouter/xiaomi/mimo-v2.6-pro": "xiaomi/mimo-v2.6-pro",
+    "z-ai/glm-5.3-flash": "zhipuai/glm-5.3-flash"
+  }
+}
