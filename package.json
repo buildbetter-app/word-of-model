@@ -1,0 +1,33 @@
+{
+  "name": "word-of-model",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "verify:workspace": "node scripts/verify-workspace.ts",
+    "check:strings": "node packages/contract/scripts/check-strings.ts",
+    "test:parsers": "node --test \"packages/*/test/**/*.test.ts\"",
+    "catalog:propose": "node packages/ingest/src/main.ts propose",
+    "catalog:refresh": "node packages/ingest/src/main.ts refresh",
+    "catalog:check": "node packages/ingest/src/main.ts check",
+    "build": "node packages/cli/scripts/build.ts",
+    "build:fixture": "node packages/cli/scripts/build.ts --fixture-only",
+    "check:bundle": "node e2e/checks/bundle.ts",
+    "e2e": "node --test \"e2e/suite/*.e2e.ts\"",
+    "smoke:catalog": "node packages/ingest/scripts/smoke.ts",
+    "smoke:service": "node packages/service/scripts/smoke.ts",
+    "smoke:mcp": "node packages/mcp/scripts/smoke.ts",
+    "smoke:cli": "node packages/cli/scripts/smoke.ts"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@wom/contract": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

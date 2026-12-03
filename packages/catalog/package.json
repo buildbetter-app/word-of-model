@@ -1,0 +1,14 @@
+{
+  "name": "@wom/catalog",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@wom/contract": "workspace:*",
+    "zod": "catalog:"
+  }
+}

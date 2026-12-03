@@ -1,0 +1,273 @@
+{
+  "schema_version": 1,
+  "catalog_version": "2026-01-01.1",
+  "sources": [
+    {
+      "id": "models-dev",
+      "url": "https://github.com/anomalyco/models.dev",
+      "licence": "MIT",
+      "retrieved_on": "2026-01-01",
+      "revision": "0000000000000000000000000000000000000000",
+      "records_used": 3,
+      "records_skipped": 0
+    },
+    {
+      "id": "registry",
+      "url": "https://github.com/buildbetter-app/word-of-model",
+      "licence": "MIT",
+      "retrieved_on": "2026-01-01",
+      "revision": "0000000000000000000000000000000000000000",
+      "records_used": 12,
+      "records_skipped": 0
+    },
+    {
+      "id": "terminal-bench",
+      "url": "https://github.com/harbor-framework/terminal-bench",
+      "licence": "Apache-2.0",
+      "retrieved_on": "2026-01-01",
+      "revision": "0000000000000000000000000000000000000000",
+      "records_used": 4,
+      "records_skipped": 0
+    }
+  ],
+  "labs": [
+    {
+      "id": "alpha"
+    },
+    {
+      "id": "beta"
+    }
+  ],
+  "models": [
+    {
+      "id": "alpha/one-1",
+      "lab": "alpha",
+      "aliases": [
+        "alpha/one-1-20250101"
+      ],
+      "status": "active",
+      "release_date": "2025-01-01",
+      "knowledge_cutoff": "2024-06",
+      "context_tokens": 200000,
+      "max_output_tokens": 32000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 3,
+        "output": 15,
+        "cache_read": 0.3,
+        "cache_write": 3.75
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alpha/one-2",
+      "lab": "alpha",
+      "aliases": [],
+      "status": "beta",
+      "release_date": "2025-06",
+      "knowledge_cutoff": "2025",
+      "context_tokens": 400000,
+      "max_output_tokens": 64000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 5,
+        "output": 25,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "beta/two-1",
+      "lab": "beta",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2024-03-15",
+      "knowledge_cutoff": null,
+      "context_tokens": 128000,
+      "max_output_tokens": null,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": null,
+        "output": null,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    }
+  ],
+  "redirects": [
+    {
+      "from": "beta/two-0",
+      "to": "beta/two-1"
+    }
+  ],
+  "harnesses": [
+    {
+      "id": "direct-api",
+      "aliases": [],
+      "vendor": null,
+      "kind": "pseudo",
+      "source": "registry"
+    },
+    {
+      "id": "h-one",
+      "aliases": [
+        "hone"
+      ],
+      "vendor": "alpha",
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "h-two",
+      "aliases": [],
+      "vendor": null,
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "other",
+      "aliases": [],
+      "vendor": null,
+      "kind": "pseudo",
+      "source": "registry"
+    }
+  ],
+  "benchmarks": [
+    {
+      "id": "bench-a",
+      "metric": "accuracy_pct",
+      "higher_is_better": true,
+      "url": "https://www.tbench.ai/",
+      "availability": "included",
+      "link_out_reason": null,
+      "source": "terminal-bench"
+    },
+    {
+      "id": "bench-b",
+      "metric": "accuracy_pct",
+      "higher_is_better": true,
+      "url": "https://www.swebench.com/",
+      "availability": "link_out",
+      "link_out_reason": "licence_non_commercial",
+      "source": null
+    }
+  ],
+  "results": [
+    {
+      "benchmark": "bench-a",
+      "benchmark_version": "0.9.0",
+      "model": "alpha/one-1",
+      "harness": "h-one",
+      "harness_version": "1.0.0",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 55,
+      "ci95_half_width": 2.5,
+      "trials": 5,
+      "result_date": "2026-01-01",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "bench-a",
+      "benchmark_version": "1.0.0",
+      "model": "alpha/one-1",
+      "harness": "h-one",
+      "harness_version": "1.2.3",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 60,
+      "ci95_half_width": 2.25,
+      "trials": 5,
+      "result_date": "2026-01-01",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "bench-a",
+      "benchmark_version": "1.0.0",
+      "model": "alpha/one-2",
+      "harness": "h-one",
+      "harness_version": "1.2.3",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 70,
+      "ci95_half_width": 2,
+      "trials": 5,
+      "result_date": "2026-01-01",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "bench-a",
+      "benchmark_version": "1.0.0",
+      "model": "beta/two-1",
+      "harness": "h-two",
+      "harness_version": null,
+      "effort": null,
+      "metric": "accuracy_pct",
+      "score": 50,
+      "ci95_half_width": null,
+      "trials": null,
+      "result_date": "2026-01-01",
+      "source": "terminal-bench"
+    }
+  ],
+  "support": [
+    {
+      "harness": "h-one",
+      "model": "alpha/one-1",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "high"
+      ],
+      "benchmark": "bench-a",
+      "last_result_date": "2026-01-01"
+    },
+    {
+      "harness": "h-one",
+      "model": "alpha/one-2",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "high"
+      ],
+      "benchmark": "bench-a",
+      "last_result_date": "2026-01-01"
+    },
+    {
+      "harness": "h-two",
+      "model": "beta/two-1",
+      "evidence": "benchmark_observed",
+      "efforts": [],
+      "benchmark": "bench-a",
+      "last_result_date": "2026-01-01"
+    }
+  ]
+}
