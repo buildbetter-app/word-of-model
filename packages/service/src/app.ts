@@ -5,7 +5,7 @@ import {
   HTTP_STATUS, LookupInput, LookupOutput, MCP_BODY_MAX_BYTES, READS_PER_PREFIX_PER_MINUTE,
   REST_BODY_MAX_BYTES, RegisterInput, Registered, ReporterDeleted, ReporterView, ReviewInput, ReviewsInput,
   ReviewsOutput, Snapshot, StatusOutput, SubmitOutput, TokenRotateInput, TokenRotated, VOCAB, VocabOutput,
-  WomError, parseInput, parseOutput, toWomError,
+  WomError, isJsonRequestType, parseInput, parseOutput, toWomError,
 } from '@wom/contract';
 import type { FieldName, McpFetch, ReporterId } from '@wom/contract';
 import { Hono } from 'hono';
@@ -122,7 +122,10 @@ function mcpResponse(c: Ctx, res: Response): Response {
   if (res.status === 401) throw new WomError('internal');
   const format = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
   if (res.status !== 202 && format !== 'application/json' && format !== 'text/event-stream') throw new WomError('internal');
-  return new Response(res.body, { status: res.status, headers: responseHeaders(c, format === 'text/event-stream' ? EVENT_STREAM : JSON_TYPE) });
+  const sse = format === 'text/event-stream';
+  const headers = responseHeaders(c, sse ? EVENT_STREAM : JSON_TYPE);
+  if (sse) headers.set('X-Accel-Buffering', 'no');
+  return new Response(res.body, { status: res.status, headers });
 }
 
 export function createApp({ service, config, mcpFetch }: {
@@ -137,7 +140,8 @@ export function createApp({ service, config, mcpFetch }: {
   const allowedOrigins = new Set(config.allowedOrigins);
   const publicHost = config.publicOrigin === undefined ? null : new URL(config.publicOrigin).hostname;
   const reads = new PrefixLimit(READS_PER_PREFIX_PER_MINUTE, MINUTE_MS);
-  const failures = new PrefixLimit(AUTH_FAILURES_PER_PREFIX_PER_HOUR, HOUR_MS);
+  const failures = new PrefixLimit(AUTH_FAILURES_PER_PREFIX_PER_HOUR, HOUR_MS, 'block-new');
+  const inviteFailures = new PrefixLimit(AUTH_FAILURES_PER_PREFIX_PER_HOUR, HOUR_MS, 'block-new');
 
   function route(method: 'GET' | 'POST' | 'DELETE', path: string, handler: Handler<Env>, isPrivate = false): void {
     const methods = routes.get(path) ?? new Set<string>();
@@ -149,11 +153,13 @@ export function createApp({ service, config, mcpFetch }: {
   function prefix(c: Ctx): string {
     return clientPrefix(c.req.raw.headers.get('x-forwarded-for'), config.trustedProxyHops, c.env?.incoming?.socket.remoteAddress);
   }
+  function hasBearer(header: string | undefined): boolean {
+    return header !== undefined && /^bearer(?:[ \t]|$)/i.test(header);
+  }
   function authenticate(c: Ctx) {
     const header = c.req.header('authorization');
     const ms = runtime.now().getTime();
-    const network = header === undefined ? null : prefix(c);
-    if (network !== null) failures.check(network, ms);
+    const network = hasBearer(header) ? prefix(c) : null;
     const ctx = service.authenticate(header);
     if (network !== null && ctx.auth === 'invalid') failures.record(network, ms);
     if (ctx.caller !== null) c.set('reporter', ctx.caller.reporter_id);
@@ -182,19 +188,19 @@ export function createApp({ service, config, mcpFetch }: {
       }
       const method = c.req.method;
       if (!methods.has(method)) throw new WomError('method_not_allowed');
-      if (method === 'POST') {
-        const limit = path === '/mcp' ? MCP_BODY_MAX_BYTES : REST_BODY_MAX_BYTES;
-        c.set('body', await readPostBody(c.req.raw, limit));
-        const type = c.req.header('content-type');
-        if (type === undefined || !/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i.test(type)) {
-          throw new WomError('unsupported_media_type');
-        }
-      }
-      const version = c.req.header('wom-contract');
-      if (version !== undefined && version !== contract) throw new WomError('unsupported_contract');
       if ((method === 'GET' && (path === '/v1/lookup' || path === '/v1/benchmarks' || path === '/v1/reviews')) || path === '/mcp') {
         reads.record(prefix(c), runtime.now().getTime());
       }
+      if (hasBearer(c.req.header('authorization'))) failures.check(prefix(c), runtime.now().getTime());
+      if (method === 'POST') {
+        const limit = path === '/mcp' ? MCP_BODY_MAX_BYTES : REST_BODY_MAX_BYTES;
+        const jsonType = isJsonRequestType(c.req.header('content-type'));
+        if (path === '/mcp' && !jsonType) throw new WomError('unsupported_media_type');
+        c.set('body', await readPostBody(c.req.raw, limit));
+        if (!jsonType) throw new WomError('unsupported_media_type');
+      }
+      const version = c.req.header('wom-contract');
+      if (version !== undefined && version !== contract) throw new WomError('unsupported_contract');
       await next();
     } catch (error) {
       c.res = failure(c, error);
@@ -249,13 +255,13 @@ export function createApp({ service, config, mcpFetch }: {
     const inviteAttempt = config.registration !== 'closed' && typeof body === 'object' && body !== null && Object.hasOwn(body, 'invite_code');
     const network = prefix(c);
     const ms = runtime.now().getTime();
-    if (inviteAttempt) failures.check(network, ms);
+    if (inviteAttempt) inviteFailures.check(network, ms);
     try {
       const input = parseInput(RegisterInput, body);
       return respond(c, Registered, runtime.register(input, network), 201);
     } catch (error) {
       if (inviteAttempt && error instanceof WomError && (error.code === 'invalid_invite' || error.fields?.includes('invite_code'))) {
-        failures.record(network, ms);
+        inviteFailures.record(network, ms);
       }
       throw error;
     }

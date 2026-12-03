@@ -1,9 +1,12 @@
+import { chmodSync, closeSync, fchmodSync, lstatSync, mkdtempSync, openSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 import {
   CHECKS, FAILURE_MODES, WomError, isInfraOnly,
 } from '@wom/contract';
 import type { GroupSlug, Identity, IsoDate, ReporterId, ReviewId, ReviewInput, Snapshot } from '@wom/contract';
 import { HOUR_MS, addDays, utcDay, windowEnd } from '../time.ts';
+import { databasePath } from '../config.ts';
 import { migrations } from './migrations/index.ts';
 import { queryReviewTotals, queryUnverifiedCells } from './review-queries.ts';
 import type { CatalogIds, CellKey, ReviewFilter, ReviewTotals } from './review-queries.ts';
@@ -102,7 +105,7 @@ function requiredReview(value: unknown): ReviewRow {
   return value as ReviewRow;
 }
 
-function sqliteStore(db: DatabaseSync): Store {
+function sqliteStore(db: DatabaseSync, dbPath: string): Store {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   return {
@@ -209,19 +212,79 @@ function sqliteStore(db: DatabaseSync): Store {
     },
     queryReviewTotals: (filter, ids, mine) => queryReviewTotals(db, filter, ids, mine),
     queryUnverifiedCells: (filter, ids, cells) => queryUnverifiedCells(db, filter, ids, cells),
-    async backup(path) { await backup(db, path); },
+    async backup(path) {
+      const destination = resolveDatabasePath(path);
+      if ([dbPath, `${dbPath}-wal`, `${dbPath}-shm`].includes(destination)) throw new WomError('internal');
+      if (['-wal', '-shm', '-journal'].some(suffix => lstatSync(destination + suffix, { throwIfNoEntry: false }))) {
+        throw new WomError('internal');
+      }
+      const directory = mkdtempSync(join(dirname(destination), '.wom-backup-'));
+      const temporary = join(directory, 'backup.sqlite');
+      try {
+        createPrivateFile(temporary);
+        await backup(db, temporary);
+        chmodSync(temporary, 0o600);
+        renameSync(temporary, destination);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
   };
 }
 
 export function openStore(dbPath: string): Store {
   let db: DatabaseSync | undefined;
   try {
-    db = new DatabaseSync(dbPath, { timeout: 5000 });
-    db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
+    const path = resolveDatabasePath(dbPath);
+    privateDatabaseFile(path);
+    privateSidecars(path);
+    db = new DatabaseSync(path, { timeout: 5000 });
+    const mode = db.prepare('PRAGMA journal_mode = WAL').get();
+    if (mode?.journal_mode !== 'wal') throw new WomError('internal');
+    db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
     migrate(db);
-    return sqliteStore(db);
+    privateSidecars(path);
+    return sqliteStore(db, path);
   } catch {
     try { db?.close(); } catch { /* Preserve the fixed startup error. */ }
     throw new WomError('internal');
+  }
+}
+
+function resolveDatabasePath(value: string): string {
+  const path = resolve(databasePath(value));
+  return join(realpathSync(dirname(path)), basename(path));
+}
+
+function privateDatabaseFile(path: string): void {
+  try {
+    createPrivateFile(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    const file = lstatSync(path);
+    if (!file.isFile()) throw new WomError('internal');
+    if ((file.mode & 0o777) !== 0o600) {
+      try { chmodSync(path, 0o600); } catch {
+        console.error('{"event":"sqlite_permissions_error"}');
+      }
+    }
+  }
+}
+
+function createPrivateFile(path: string): void {
+  const fd = openSync(path, 'wx', 0o600);
+  try { fchmodSync(fd, 0o600); } finally { closeSync(fd); }
+}
+
+function privateSidecars(path: string): void {
+  for (const suffix of ['-wal', '-shm']) {
+    const sidecar = path + suffix;
+    try {
+      const file = lstatSync(sidecar);
+      if (!file.isFile()) throw new WomError('internal');
+      if ((file.mode & 0o777) !== 0o600) chmodSync(sidecar, 0o600);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
   }
 }

@@ -2,6 +2,12 @@ import { isIP } from 'node:net';
 
 export const LOOPBACK_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 
+/** Listen addresses are normalized by config, including mapped IPv4 in hex. */
+export function isLoopbackListener(host: string): boolean {
+  return host === 'localhost' || host === '::1' ||
+    (isIP(host) === 4 && host.startsWith('127.')) || /^::ffff:7f[0-9a-f]{2}:/.test(host);
+}
+
 export function isDnsName(host: string): boolean {
   return host.length <= 253 && host.replace(/\.$/, '').split('.')
     .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));

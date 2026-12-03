@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createConnection } from 'node:net';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   BenchmarksOutput, ErrorBody, Health, LookupOutput, ReviewsOutput, REVIEWS_RESPONSE_MAX_BYTES, SubmitOutput, TOOL_NAMES,
@@ -8,8 +9,8 @@ import {
   cliError, cliOK, FULL, HARNESS, httpError, httpValue, MODEL, postReview, readReviews, registerCli, registerHttp,
 } from '../support/data.ts';
 import { bearer, http } from '../support/http.ts';
-import { assertServerInfo, assertToolList, object, remote, REQUEST_OPTIONS, stdio, toolOutput } from '../support/mcp.ts';
-import { cli, service } from '../support/process.ts';
+import { assertServerInfo, assertToolList, object, parseMcpWire, remote, REQUEST_OPTIONS, stdio, toolOutput } from '../support/mcp.ts';
+import { cli, service, serviceRequests } from '../support/process.ts';
 import type { Sandbox } from '../support/process.ts';
 import { cannedReply, recordingStub } from '../support/stubs.ts';
 
@@ -84,6 +85,20 @@ export async function e8(box: Sandbox): Promise<void> {
 
 export async function e9(box: Sandbox): Promise<void> {
   const server = await service(box);
+  const beforeFraming = serviceRequests(server.child).length;
+  const framing = await new Promise<string>((resolve, reject) => {
+    const socket = createConnection({ host: '127.0.0.1', port: Number(server.origin.port) });
+    let bytes = '';
+    socket.setTimeout(5_000, () => socket.destroy(new Error('HTTP framing probe timed out')));
+    socket.setEncoding('ascii');
+    socket.on('data', part => { bytes += part; });
+    socket.once('end', () => resolve(bytes));
+    socket.once('error', reject);
+    socket.once('connect', () => socket.write('GET /v1/status HTTP/1.1\r\nConnection: close\r\n\r\n'));
+  });
+  const rejected = /^HTTP\/1\.1 400 Bad Request\r\nConnection: close\r\nDate: ([^\r\n]+)\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n$/.exec(framing);
+  assert(rejected?.[1] && new Date(rejected[1]).toUTCString() === rejected[1], 'Expected the fixed Node 400 with an empty body');
+  assert.equal(serviceRequests(server.child).length, beforeFraming, 'Node rejects missing Host before application routing');
   const origin = 'https://evil.example';
   const spoof = 'foreign.example';
   httpError(await http(box, server.origin, '/mcp', { method: 'POST', headers: { origin }, json: {
@@ -96,7 +111,11 @@ export async function e9(box: Sandbox): Promise<void> {
   httpError(await http(box, server.origin, '/mcp', { method: 'DELETE' }), 'method_not_allowed');
   httpError(await http(box, server.origin, '/v1/reviews', { method: 'POST', json: 'a'.repeat(17 * 1024) }), 'too_large');
   const { registered, persona } = await registerCli(box, server);
-  for (let index = 0; index < 30; index++) await postReview(box, server, registered.token, FULL);
+  httpValue(await http(box, server.origin, '/v1/reviews', {
+    method: 'POST', headers: { ...bearer(registered.token), 'content-type': 'application/json' },
+    raw: `{"effort":"synthetic-invalid",${JSON.stringify(FULL).slice(1)}`,
+  }), 201, SubmitOutput);
+  for (let index = 1; index < 30; index++) await postReview(box, server, registered.token, FULL);
   const limited = await http(box, server.origin, '/v1/reviews', { method: 'POST', headers: bearer(registered.token), json: FULL });
   httpError(limited, 'rate_limited');
   for (let index = 0; index < 4; index++) await registerHttp(box, server);
@@ -114,4 +133,13 @@ export async function e9(box: Sandbox): Promise<void> {
   httpError(await http(box, server.origin, '/v1/lookup?q=one-1', { headers: { 'wom-contract': '2' } }), 'unsupported_contract');
   httpError(await http(box, server.origin, '/v1/lookup?q=one-1&extra=value'), 'invalid_request');
   httpError(await http(box, server.origin, '/v1/lookup?q=one-1&q=one-2'), 'invalid_request');
+  for (let index = 0; index < 20; index++) {
+    httpError(await http(box, server.origin, '/v1/reporters/me', { headers: bearer('synthetic-invalid') }), 'invalid_token');
+  }
+  const ping = { jsonrpc: '2.0', id: 42, method: 'ping' };
+  const accept = { accept: 'application/json, text/event-stream' };
+  httpError(await http(box, server.origin, '/mcp', { method: 'POST', headers: { ...accept, ...bearer(registered.token) }, json: ping }), 'rate_limited');
+  const publicPing = await http(box, server.origin, '/mcp', { method: 'POST', headers: accept, json: ping });
+  assert.equal(publicPing.status, 200);
+  assert.deepEqual(parseMcpWire(publicPing), { jsonrpc: '2.0', id: 42, result: {} });
 }

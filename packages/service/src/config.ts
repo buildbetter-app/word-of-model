@@ -8,7 +8,7 @@ import {
   Registration,
   WomError,
 } from '@wom/contract';
-import { LOOPBACK_HOSTS, authorityHostname, isDnsName } from './network.ts';
+import { authorityHostname, isDnsName, isLoopbackListener } from './network.ts';
 
 export type ServiceConfig = {
   host: string;
@@ -48,6 +48,11 @@ function filePath(value: string, variable: Variable): string {
   return value;
 }
 
+export function databasePath(value: string): string {
+  if (value === ':memory:' || /^file:|^[a-z][a-z\d+.-]*:\/\//i.test(value)) bad('WOM_DB');
+  return filePath(value, 'WOM_DB');
+}
+
 function listenHost(value: string): string {
   const host = value.startsWith('[') && value.endsWith(']') ? value.slice(1, -1) : value;
   if (isIP(host) === 6) {
@@ -74,10 +79,10 @@ export function loadServiceConfig(
   }
   const host = listenHost(flags.host ?? env.WOM_HOST ?? '127.0.0.1');
   const port = integer(flags.port ?? env.WOM_PORT ?? 8787, 0, 65_535, 'WOM_PORT');
-  const dbPath = filePath(flags.db ?? env.WOM_DB ?? './wom.sqlite', 'WOM_DB');
+  const dbPath = databasePath(flags.db ?? env.WOM_DB ?? './wom.sqlite');
   const snapshot = flags.snapshot ?? env.WOM_SNAPSHOT_PATH;
   const snapshotPath = snapshot === undefined ? undefined : filePath(snapshot, 'WOM_SNAPSHOT_PATH');
-  const loopback = LOOPBACK_HOSTS.includes(host.includes(':') ? `[${host}]` : host);
+  const loopback = isLoopbackListener(host);
 
   if (!loopback && env.WOM_PUBLIC_ORIGIN === undefined) bad('WOM_PUBLIC_ORIGIN');
   if (!loopback && env.WOM_TRUSTED_PROXY_HOPS === undefined) bad('WOM_TRUSTED_PROXY_HOPS');

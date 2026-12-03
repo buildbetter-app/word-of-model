@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { backup, DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { ReporterDeleted, ReporterView, ReviewsOutput, Snapshot, SubmitOutput } from '@wom/contract';
 import { FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import {
@@ -141,6 +141,22 @@ export async function e6(box: Sandbox): Promise<void> {
 }
 
 export async function e13(box: Sandbox): Promise<void> {
+  const expectConfigError = async (args: string[], variable: string, env?: Record<string, string>) => {
+    const reply = await cli(box, ['serve', '--port', '0', ...args], { env });
+    assert.equal(reply.exit_code, 2);
+    assert.equal(reply.stdout, '');
+    assert.deepEqual(JSON.parse(reply.stderr), { event: 'config_error', variable });
+  };
+  for (const path of [':memory:', '', 'file:synthetic.sqlite?mode=memory', 'https://example.invalid/data']) {
+    await expectConfigError([], 'WOM_DB', { WOM_DB: path });
+  }
+  // An invalid snapshot confirms each listen address passed configuration,
+  // while leaving the only bound host in this suite at 127.0.0.1.
+  const invalidSnapshot = join(box.path, 'absent.json');
+  for (const host of ['127.0.0.2', '::1', '::ffff:127.5.6.7']) {
+    await expectConfigError(['--host', host, '--snapshot', invalidSnapshot], 'WOM_SNAPSHOT_PATH');
+  }
+  await expectConfigError(['--host', '192.0.2.1', '--snapshot', invalidSnapshot], 'WOM_PUBLIC_ORIGIN');
   const server = await service(box);
   const reporter = await registerHttp(box, server);
   const original = await postReview(box, server, reporter.token, { ...FULL, model_id: 'alpha/one-2' });
@@ -148,13 +164,23 @@ export async function e13(box: Sandbox): Promise<void> {
     ...FULL, model_id: 'alpha/one-2', review_id: original.review_id, retries: 1,
   });
   assert.equal(update.revision, 2);
+  const files = ['', '-wal', '-shm'];
+  function assertModes(): void {
+    if (process.platform !== 'win32') {
+      for (const suffix of files) assert.equal(statSync(server.db + suffix).mode & 0o777, 0o600);
+    }
+  }
+  assertModes();
   assert.equal((await server.stop('SIGKILL')).signal, 'SIGKILL');
+  if (process.platform !== 'win32') for (const suffix of files) chmodSync(server.db + suffix, 0o644);
   const restarted = await service(box, { db: server.db });
+  assertModes();
   assert.equal((await readReviews(box, restarted, '/v1/reviews?mine=true&model=alpha%2Fone-2', reporter.token)).summary.own_reviews, 1);
   const readRows = (id: string) => {
     const db = new DatabaseSync(server.db, { readOnly: true });
     try {
       assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value, '1');
+      assert.equal(db.prepare('PRAGMA journal_mode').get()?.journal_mode, 'wal');
       const row = db.prepare('SELECT revision, model_id FROM reviews WHERE id = ?').get(id);
       assert(row);
       return { ...row };
@@ -176,6 +202,10 @@ export async function e13(box: Sandbox): Promise<void> {
   const resolved = await readReviews(box, moved, '/v1/reviews?mine=true&model=alpha%2Fone-2', reporter.token);
   assert.deepEqual([resolved.catalog_version, resolved.summary.model, resolved.summary.own_reviews], [snapshot.catalog_version, MODEL, 1]);
   assert.deepEqual(readRows(original.review_id), { revision: 2, model_id: MODEL });
-  const db = new DatabaseSync(server.db, { readOnly: true });
-  try { await backup(db, join(box.transcript.dir, 'db', 'wom.sqlite')); } finally { db.close(); }
+  const backupPath = join(box.transcript.dir, 'db', 'wom.sqlite');
+  writeFileSync(backupPath, '', { mode: 0o644 });
+  cliValue(await admin(box, server.db, 'backup', backupPath));
+  if (process.platform !== 'win32') assert.equal(statSync(backupPath).mode & 0o777, 0o600);
+  const db = new DatabaseSync(backupPath, { readOnly: true });
+  try { assert.equal(db.prepare('SELECT count(*) AS n FROM reviews').get()?.n, 1); } finally { db.close(); }
 }

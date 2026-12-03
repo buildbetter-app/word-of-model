@@ -9,10 +9,13 @@ export class PrefixLimit {
   readonly #counts = new Map<string, number>();
   #end = 0;
 
-  constructor(max: number, period: number) {
+  constructor(max: number, period: number, overflow: 'clear' | 'block-new' = 'clear') {
     this.#max = max;
     this.#period = period;
+    this.#overflow = overflow;
   }
+
+  readonly #overflow: 'clear' | 'block-new';
 
   check(prefix: string, ms: number): void {
     const end = windowEnd(ms, this.#period);
@@ -20,7 +23,8 @@ export class PrefixLimit {
       this.#counts.clear();
       this.#end = end;
     }
-    if ((this.#counts.get(prefix) ?? 0) >= this.#max) {
+    const count = this.#counts.get(prefix);
+    if ((count ?? 0) >= this.#max || (count === undefined && this.#overflow === 'block-new' && this.#counts.size >= MAX_PREFIXES)) {
       throw new WomError('rate_limited', { retryAfterS: retryAfter(ms, end) });
     }
   }

@@ -63,6 +63,7 @@ export async function withService<T>(scenario: string, db: string, run: (s: Smok
   assert.ok(child.stdout && child.stderr);
   const stdout = createInterface({ input: child.stdout });
   const lines: string[] = [];
+  let requests = 0;
   let stderr = '';
   child.stderr.setEncoding('utf8').on('data', (part: string) => { stderr += part; });
   stdout.on('line', (line) => lines.push(line));
@@ -88,6 +89,7 @@ export async function withService<T>(scenario: string, db: string, run: (s: Smok
           ...o.headers,
         };
         const start = performance.now();
+        requests++;
         const response = await send(event.port, method, path, headers, body, o.chunked ?? false);
         transcript.push({
           scenario, surface: 'http', request: { method, path, headers, body: body !== undefined && body.length > 1024 ? { bytes: Buffer.byteLength(body) } : body },
@@ -115,6 +117,7 @@ export async function withService<T>(scenario: string, db: string, run: (s: Smok
       assert.equal(signal, null);
       assert.equal(code, 0, redact(stderr) || 'service process must exit cleanly');
       assert.equal(stderr, '');
+      assert.equal(lines.length - 1, requests, 'Expected exactly one service request log line per HTTP request');
       for (const line of lines.slice(1)) {
         const response: unknown = JSON.parse(line);
         assert.ok(typeof response === 'object' && response !== null);

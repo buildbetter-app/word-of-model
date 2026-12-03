@@ -12,6 +12,7 @@ import type { ReviewInput } from '@wom/contract';
 import { CANNED_BENCHMARKS, CANNED_LOOKUP, CANNED_STATUS, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import { admin, openStore } from '../src/index.ts';
 import type { Store } from '../src/index.ts';
+import { PrefixLimit } from '../src/limits.ts';
 import { CLOCK, DAY, error, note, redact, transcript, withService } from './smoke-http.ts';
 import type { SmokeService } from './smoke-http.ts';
 
@@ -97,19 +98,24 @@ async function launch(db: string): Promise<void> {
     assert.equal(health.status, 200);
     assert.deepEqual(Health.parse(health.body), { ok: true });
     const status = await s.http('GET', '/v1/status', { token: 'smoke-marker7' });
+    assert.equal(status.status, 200);
     assert.equal(status.headers['cache-control'], 'no-store');
     assert.deepEqual(StatusOutput.parse(status.body), CANNED_STATUS);
     const snapshot = await s.http('GET', '/v1/snapshot');
+    assert.equal(snapshot.status, 200);
     assert.deepEqual(Snapshot.parse(snapshot.body), FIXTURE_SNAPSHOT);
     assert.equal(snapshot.headers.etag, `"${hash(snapshot.text)}"`);
     assert.equal(snapshot.headers['cache-control'], 'public, max-age=3600');
     const vocab = await s.http('GET', '/v1/vocab');
+    assert.equal(vocab.status, 200);
     assert.deepEqual(VocabOutput.parse(vocab.body), VOCAB);
     assert.equal(vocab.headers.etag, `"${hash(vocab.text)}"`);
     assert.equal(vocab.headers['cache-control'], 'public, max-age=3600');
     const lookup = await s.http('GET', '/v1/lookup?q=one-1');
+    assert.equal(lookup.status, 200);
     assert.deepEqual(LookupOutput.parse(lookup.body), CANNED_LOOKUP);
     const benchmarks = await s.http('GET', '/v1/benchmarks?model=alpha/one-1');
+    assert.equal(benchmarks.status, 200);
     assert.deepEqual(BenchmarksOutput.parse(benchmarks.body), CANNED_BENCHMARKS);
     const empty = await reviews(s);
     assert.deepEqual(empty.summary, {
@@ -156,7 +162,9 @@ async function identity(db: string): Promise<void> {
 async function registrationModes(db: string): Promise<void> {
   const code = invite(db, 'ga', 2);
   await withService('E4', db, async (s) => {
-    const status = StatusOutput.parse((await s.http('GET', '/v1/status')).body);
+    const statusWire = await s.http('GET', '/v1/status');
+    assert.equal(statusWire.status, 200);
+    const status = StatusOutput.parse(statusWire.body);
     assert.equal(status.registration, 'closed');
     assert.deepEqual(status.identity_modes, []);
     error(await s.http('POST', reporterUrl, { data: {} }), 403, 'registration_closed');
@@ -164,7 +172,9 @@ async function registrationModes(db: string): Promise<void> {
     assert.equal(withStore(db, (store) => admin.listInvites(store))[0]?.uses_left, 2);
   }, { env: { WOM_REGISTRATION: 'closed' } });
   await withService('E4', db, async (s) => {
-    const status = StatusOutput.parse((await s.http('GET', '/v1/status')).body);
+    const statusWire = await s.http('GET', '/v1/status');
+    assert.equal(statusWire.status, 200);
+    const status = StatusOutput.parse(statusWire.body);
     assert.equal(status.registration, 'invite');
     assert.deepEqual(status.identity_modes, ['invite']);
     error(await s.http('POST', reporterUrl, { data: {} }), 403, 'invite_required');
@@ -329,8 +339,18 @@ async function weighting(db: string, cacheDb: string): Promise<void> {
     await s.clock(Date.parse(CLOCK) + 59_000);
     assert.deepEqual(await reviews(s, '/v1/reviews?window_days=180&model=alpha/one-1-20250101&mine=false'), before);
     await s.clock(Date.parse(CLOCK) + 60_000);
-    assert.equal((await reviews(s)).summary.evidence, 'insufficient');
-    note('E6', 'default review cache reused canonical filter at +59s and expired at +60s; mine bypassed cache');
+    const warmed = await reviews(s);
+    assert.equal(warmed.summary.evidence, 'insufficient');
+    const closed = await reviews(s, `${summaryUrl}&harness=h-one&effort=high&task_type=fix_bug`);
+    assert.equal(closed.summary.evidence, 'insufficient');
+    assert.deepEqual(closed.breakdown, []);
+    assert.equal(closed.truncated, false);
+    withStore(cacheDb, store => admin.revokeReporter(store, a.reporter_id));
+    assert.deepEqual(await reviews(s), warmed);
+    assert.equal((await reviews(s, `${summaryUrl}&window_days=30`)).summary.evidence, 'none');
+    await s.clock(Date.parse(CLOCK) + 120_000);
+    assert.equal((await reviews(s)).summary.evidence, 'none');
+    note('E6', 'default cache expired at +60s; public revocation followed the TTL and a fully specified filter had no breakdown');
   });
 }
 
@@ -350,6 +370,40 @@ async function breakdownOrdering(db: string): Promise<void> {
     assert.deepEqual(output.breakdown.map(({ harness, effort }) => ({ harness, effort })), order.slice(0, 10));
     note('E6', '12 evidence cells sorted independently of write order and cut to ten');
   }, { env: { ...cacheOff, WOM_MIN_GROUPS: '1' } });
+}
+
+async function breakdownCutoff(path: string): Promise<void> {
+  openStore(path).close();
+  const seed = new DatabaseSync(path);
+  // One early cell and 49,999 distinct reporters in the higher-evidence cell.
+  // The extra row belongs to the latter, so SQL must discard that partial cell
+  // before evidence ranking. Seed synthetic rows without sending 50,000 writes.
+  const insert = seed.prepare(`
+    INSERT INTO reviews (id, reporter_id, body_hash, model_id, harness_id, effort, task_type, task_size,
+      finished, checks, first_pass, review_rounds, retries, redone_by_other, merge_state, failure_modes,
+      infra_only, created_on, updated_on)
+    SELECT 'rev_' || substr(id, 5), id, token_hash, 'alpha/one-1',
+      CASE id WHEN 'rep_00000000000000000001' THEN 'direct-api' ELSE 'h-one' END, 'high', 'fix_bug', 's',
+      'full', 1, 1, 0, 0, 0, 'merged', 0, 0, created_on, created_on
+    FROM reporters WHERE id >= ? AND id <= ?`);
+  try {
+    seed.prepare(`WITH RECURSIVE rows(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM rows WHERE i < 50001)
+      INSERT INTO reporters (id, token_hash, identity, created_on)
+      SELECT printf('rep_%020d', i), printf('%064x', i), 'invite', ? FROM rows`).run(DAY);
+    insert.run('rep_00000000000000000001', 'rep_00000000000000050000');
+    await withService('E6', path, async (s) => {
+      const complete = await reviews(s);
+      assert.equal(complete.truncated, false);
+      assert.deepEqual(complete.breakdown.map(cell => cell.harness), ['h-one', 'direct-api']);
+      insert.run('rep_00000000000000050001', 'rep_00000000000000050001');
+      const cut = await reviews(s);
+      assert.equal(cut.truncated, true);
+      assert.deepEqual(cut.breakdown.map(cell => cell.harness), ['direct-api']);
+    }, { env: { ...cacheOff, WOM_MIN_GROUPS: '1' } });
+  } finally {
+    seed.close();
+  }
+  note('E6', 'SQL cut the partial cell at 50,001 reporter rows before evidence ranking');
 }
 
 async function httpEdges(db: string, proxyDb: string): Promise<void> {
@@ -395,10 +449,16 @@ async function httpEdges(db: string, proxyDb: string): Promise<void> {
     error(await s.http('POST', reporterUrl, { data: {}, headers: { 'x-forwarded-for': '192.0.10.1' } }), 429, 'rate_limited');
     error(await s.http('POST', reporterUrl, { data: { invite_code: `inv_${'A'.repeat(22)}` } }), 403, 'invalid_invite');
     error(await s.http('POST', reporterUrl, { data: { invite_code: 'smoke-marker7' } }), 400, 'invalid_request');
-    for (let i = 0; i < 18; i++) error(await s.http('GET', me, { token: 'smoke-marker7' }), 401, 'invalid_token');
+    assert.equal((await s.http('GET', '/v1/status', { token: 'smoke-marker7' })).status, 200);
+    for (let i = 0; i < 20; i++) error(await s.http('GET', me, { token: 'smoke-marker7' }), 401, 'invalid_token');
     assert.deepEqual(error(await s.http('GET', me, { token: 'smoke-marker7' }), 429, 'rate_limited'),
       { error: 'rate_limited', retry_after_s: 3600 });
-    assert.equal((await s.http('GET', '/v1/status', { token: 'smoke-marker7' })).status, 200);
+    error(await s.http('GET', '/v1/status', { token: n.token }), 429, 'rate_limited');
+    error(await s.http('POST', '/mcp', { token: n.token, data: {} }), 429, 'rate_limited');
+    assert.equal((await s.http('GET', '/v1/status')).status, 200);
+    error(await s.http('POST', '/mcp', { data: {} }), 404, 'not_found');
+    await s.clock(Date.parse(CLOCK) + 3_600_000);
+    assert.equal((await view(s, n.token)).reporter_id, n.reporter_id);
     note('E9', 'Host/Origin, methods, strict requests and egress, body caps, daily limits and auth limit verified');
   }, { env: { WOM_PUBLIC_ORIGIN: 'https://service.example', WOM_ALLOWED_ORIGINS: 'https://trusted.example' } });
 
@@ -411,10 +471,16 @@ async function httpEdges(db: string, proxyDb: string): Promise<void> {
 
   await withService('E9', proxyDb, async (s) => {
     const read = (path: string, addresses: string) => s.http('GET', path, { headers: { 'x-forwarded-for': addresses } });
-    for (let i = 0; i < 119; i++) {
+    for (let i = 0; i < 117; i++) {
       assert.equal((await read(summaryUrl, `203.0.113.5, 192.0.2.${i}, 198.51.100.7`)).status, 200);
     }
     assert.equal((await read('/v1/benchmarks?model=alpha/one-1', '::ffff:c000:02ff, 198.51.100.7')).status, 200);
+    const proxy = { 'x-forwarded-for': '192.0.2.9, 198.51.100.7' };
+    error(await s.http('POST', '/mcp', { raw: 'x'.repeat(65_537), headers: { ...proxy, 'content-type': 'text/plain' } }),
+      415, 'unsupported_media_type');
+    error(await s.http('GET', '/v1/lookup?q=one-1', { headers: { ...proxy, 'wom-contract': '2' } }), 400, 'unsupported_contract');
+    error(await s.http('POST', '/mcp', { raw: 'x'.repeat(65_537), headers: { ...proxy, 'content-type': 'text/plain' } }),
+      429, 'rate_limited');
     assert.deepEqual(error(await read('/v1/lookup?q=one-1', '::ffff:192.0.2.9, 198.51.100.7'), 429, 'rate_limited'),
       { error: 'rate_limited', retry_after_s: 60 });
     assert.equal((await read(summaryUrl, '192.0.3.1, 198.51.100.7')).status, 200);
@@ -432,6 +498,27 @@ async function httpEdges(db: string, proxyDb: string): Promise<void> {
   }, { env: { WOM_TRUSTED_PROXY_HOPS: '2' } });
 }
 
+function authOverflow(): void {
+  const now = Date.parse(CLOCK);
+  const failures = new PrefixLimit(2, 3_600_000, 'block-new');
+  failures.record('first', now);
+  failures.record('first', now);
+  failures.record('second', now);
+  for (let i = 2; i < 50_000; i++) {
+    const prefix = `fixture-prefix-${i}`;
+    failures.record(prefix, now);
+    failures.record(prefix, now);
+  }
+  assert.throws(() => failures.record('new', now), { code: 'rate_limited' });
+  assert.throws(() => failures.check('first', now), { code: 'rate_limited' });
+  failures.record('second', now);
+  assert.throws(() => failures.check('new', now), { code: 'rate_limited' });
+  assert.throws(() => failures.check('second', now + 3_599_999), { code: 'rate_limited' });
+  failures.record('new', now + 3_600_000);
+  failures.check('first', now + 3_600_000);
+  note('E9', 'Auth overflow preserved blocked prefixes at the 50,000-prefix cap until the hour rolled over');
+}
+
 const temp = await mkdtemp(join(tmpdir(), 'wom-service-smoke-'));
 const artifact = new URL('../artifacts/', import.meta.url);
 const db = (id: string) => join(temp, `${id}.sqlite`);
@@ -442,7 +529,9 @@ try {
   await replacement(db('replace'));
   await weighting(db('weights'), db('cache'));
   await breakdownOrdering(db('breakdown'));
+  await breakdownCutoff(db('cutoff'));
   await httpEdges(db('edges'), db('proxy'));
+  authOverflow();
   const store = openStore(db('weights'));
   try { await admin.backup(store, db('backup')); } finally { store.close(); }
   assert.deepEqual(sql(db('backup'), 'SELECT count(*) AS n FROM reviews'), sql(db('weights'), 'SELECT count(*) AS n FROM reviews'));

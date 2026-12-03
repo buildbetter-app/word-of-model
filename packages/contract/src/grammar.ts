@@ -254,3 +254,7 @@ export type ProviderKey = z.infer<typeof ProviderKey>;
 /** One of the complete strings of the closed URL list (section 3.4). */
 export const Url = z.enum(URLS);
 export type Url = z.infer<typeof Url>;
+/** Media type accepted on JSON POST bodies by both service ingress gates. */
+export function isJsonRequestType(value: string | null | undefined): boolean {
+  return typeof value === 'string' && /^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i.test(value);
+}
