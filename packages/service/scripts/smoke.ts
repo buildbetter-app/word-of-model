@@ -394,13 +394,26 @@ async function retentionAndClocks(path: string, backup: string): Promise<void> {
       [{ created_on: '2026-02-01', updated_on: '2026-02-01' }]);
     return newer.review_id;
   }, { env: { WOM_ANON_DAILY_REVIEW_CAP: '1', WOM_TRUSTED_PROXY_HOPS: '1' } });
+  const reserved = new DatabaseSync(path);
+  try {
+    const insert = reserved.prepare(`INSERT INTO reporters (id, token_hash, identity, created_on)
+      VALUES (?, ?, 'github', '2025-01-01')`);
+    insert.run('rep_' + 'a'.repeat(32), 'a'.repeat(64));
+    insert.run('rep_' + 'b'.repeat(32), 'b'.repeat(64));
+    reserved.prepare(`INSERT INTO reviews (id, reporter_id, body_hash, model_id, harness_id, effort,
+      task_type, task_size, finished, checks, review_rounds, retries, redone_by_other, merge_state,
+      failure_modes, infra_only, created_on, updated_on)
+      VALUES (?, ?, ?, 'alpha/one-1', 'h-one', 'high', 'fix_bug', 's', 'full', 0, 0, 0, 0, 'merged',
+      0, 0, '2025-01-01', '2025-01-01')`).run('rev_' + 'a'.repeat(32), 'rep_' + 'a'.repeat(32), 'a'.repeat(64));
+  } finally { reserved.close(); }
   assert((await readFile(path)).includes(marker));
   await withService('retention', path, async s => {
     assert(anonymous && trusted);
     error(await s.http('GET', me, { token: anonymous.token }), 401, 'invalid_token');
     assert.equal((await view(s, trusted.token)).reviews, 1);
-    assert.equal(sql(path, 'SELECT COUNT(*) AS n FROM reviews')[0]?.n, 1);
-    assert.equal(sql(path, 'SELECT id FROM reviews')[0]?.id, pending);
+    assert.deepEqual(sql(path, 'SELECT id FROM reviews ORDER BY id').map(row => row.id).sort(),
+      [pending, 'rev_' + 'a'.repeat(32)].sort());
+    assert.deepEqual(sql(path, "SELECT COUNT(*) AS n FROM reporters WHERE identity = 'github'"), [{ n: 2 }]);
     const store = openStore(path);
     try { await admin.backup(store, backup); } finally { store.close(); }
     for (const file of [path, path + '-wal', backup]) {

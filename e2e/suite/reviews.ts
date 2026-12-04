@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ReporterDeleted, ReporterView, ReviewsOutput, Snapshot, SubmitOutput } from '@wom/contract';
+import { ReporterDeleted, ReporterView, ReviewsOutput, Snapshot, SubmitOutput, TOOL_NAMES } from '@wom/contract';
 import { FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import {
   admin, cliError, cliOK, cliValue, configured, credentials, credentialsPath, FULL, FULL_FLAGS, httpError,
   httpValue, INFRA, invite, MODEL, NONE, postReview, readReviews, registerCli, registerHttp,
 } from '../support/data.ts';
+import { parseMcpWire, toolOutput } from '../support/mcp.ts';
 import { bearer, http } from '../support/http.ts';
 import { cli, service, serviceRequests } from '../support/process.ts';
 import type { Sandbox, ServiceProcess } from '../support/process.ts';
@@ -147,9 +148,44 @@ export async function e6(box: Sandbox): Promise<void> {
   const { registered: replacement } = await registerCli(box, cached, await invite(box, cached, 'ge', 1));
   await postReview(box, cached, replacement.token, FULL);
   const another = `${byModel}&window_days=30`;
-  assert.equal((await readReviews(box, cached, another)).summary.evidence, 'low');
+  const params = { name: TOOL_NAMES[2], arguments: { model: MODEL, window_days: 30 } };
+  const aggregate = async () => {
+    const rest = await http(box, cached.origin, another);
+    const mcp = await http(box, cached.origin, '/mcp', {
+      method: 'POST', headers: { accept: 'application/json, text/event-stream' },
+      json: { jsonrpc: '2.0', id: 51, method: 'tools/call', params },
+    });
+    assert.equal(mcp.status, 200);
+    const output = httpValue(rest, 200, ReviewsOutput);
+    assert.deepEqual(toolOutput(parseMcpWire(mcp).result, ReviewsOutput), output);
+    return { rest: rest.body, mcp: mcp.body, summary: output.summary };
+  };
+  await postReview(box, cached, trusted.n.registered.token, FULL);
+  const warm = await aggregate();
+  assert.deepEqual([warm.summary.evidence, warm.summary.stats?.finished_full_rate], ['low', 1]);
+  await postReview(box, cached, trusted.a1.registered.token, NONE);
+  assert.deepEqual(await aggregate(), warm);
+  httpValue(await http(box, cached.origin, '/v1/reporters/me', {
+    method: 'DELETE', headers: bearer(trusted.n.registered.token),
+  }), 200, ReporterDeleted);
+  assert.deepEqual(await aggregate(), warm, 'Anonymous deletion must leave the warmed REST and MCP bytes unchanged');
+  const anonymous = await registerHttp(box, cached);
+  await postReview(box, cached, anonymous.token, FULL);
+  cliValue(await admin(box, cached.db, 'reporter', 'set-group', anonymous.reporter_id, 'ga'));
+  assert.deepEqual(await aggregate(), warm, 'An anonymous group change must not invalidate public answers');
   cliValue(await admin(box, cached.db, 'reporter', 'revoke', replacement.reporter_id));
-  assert.equal((await readReviews(box, cached, another)).summary.evidence, 'insufficient');
+  const revoked = await aggregate();
+  assert.notEqual(revoked.rest, warm.rest);
+  assert.notEqual(revoked.mcp, warm.mcp);
+  assert.deepEqual([revoked.summary.evidence, revoked.summary.stats], ['insufficient', null]);
+
+  const privateService = await service(box, { db: join(box.path, 'min-one.sqlite'), env: { WOM_MIN_GROUPS: '1', WOM_REVIEWS_CACHE_TTL_S: '0' } });
+  const empty = await readReviews(box, privateService, byModel);
+  assert.deepEqual([empty.min_groups, empty.summary.evidence, empty.summary.stats], [1, 'none', null]);
+  const one = await registerCli(box, privateService, await invite(box, privateService, 'ga', 1));
+  await postReview(box, privateService, one.registered.token, FULL);
+  const published = await readReviews(box, privateService, byModel);
+  assert.deepEqual([published.min_groups, published.summary.evidence, published.summary.stats?.finished_full_rate], [1, 'low', 1]);
 }
 
 export async function e13(box: Sandbox): Promise<void> {
@@ -169,6 +205,22 @@ export async function e13(box: Sandbox): Promise<void> {
     await expectConfigError(['--host', host, '--snapshot', invalidSnapshot], 'WOM_SNAPSHOT_PATH');
   }
   await expectConfigError(['--host', '192.0.2.1', '--snapshot', invalidSnapshot], 'WOM_PUBLIC_ORIGIN');
+  const missing = join(box.path, 'missing.sqlite');
+  const id = 'rep_' + '0'.repeat(32);
+  for (const args of [
+    ['invite', 'create', '--group', 'ga', '--uses', '1'], ['invite', 'list'], ['reporter', 'list'],
+    ['reporter', 'set-group', id, 'ga'], ['reporter', 'revoke', id], ['backup', join(box.path, 'missing-backup.sqlite')],
+  ]) {
+    cliError(await admin(box, missing, ...args), 'internal');
+    for (const name of [missing, missing + '-wal', missing + '-shm', join(box.path, 'missing-backup.sqlite')]) {
+      assert(!existsSync(name), 'Admin tooling must not create an absent database');
+    }
+  }
+  const blank = join(box.path, 'blank.sqlite');
+  writeFileSync(blank, '', { mode: 0o600 });
+  cliError(await admin(box, blank, 'reporter', 'list'), 'internal');
+  assert.equal(statSync(blank).size, 0, 'Admin tooling must not initialize an empty file');
+
   const server = await service(box);
   const reporter = await registerHttp(box, server);
   const original = await postReview(box, server, reporter.token, { ...FULL, model_id: 'alpha/one-2' });

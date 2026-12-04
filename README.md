@@ -4,7 +4,7 @@ Word of Model is an open catalog of AI models, coding harnesses, and public benc
 
 **Word of Model launches with zero reviews.** Anonymous reporters can read aggregates of their own reviews. Public reads exclude anonymous reviews. Public rates stay empty until invited reporters from enough independent groups review the same selection (five groups by default). `none` and `insufficient` mean there is no usable review evidence, not that a model performed well or poorly. Benchmarks are available from day one.
 
-Public aggregates omit individual reviews and reporter or group identifiers. Each published outcome statistic covers at least the configured minimum number of independent groups. Comparing overlapping queries or successive answers can still reveal an individual review’s contents. Count buckets are for presentation.
+Public aggregates omit individual reviews and reporter or group identifiers. Each published outcome statistic covers at least the configured minimum number of independent groups. Keep that minimum at five or higher for public use. Comparing overlapping queries or successive answers can still reveal an individual review’s contents. Count buckets are for presentation.
 
 One build produces the `wom` CLI, the `wom mcp` stdio server, and the `wom serve` HTTP service (REST and Streamable HTTP MCP). Catalog and benchmark commands work offline. Review commands use only a service origin you configure.
 

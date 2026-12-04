@@ -257,7 +257,7 @@ function installAdmin(program: Command): void {
   const store = () => {
     const db = ops.opts<{ db?: string }>().db ?? process.env.WOM_DB ?? './wom.sqlite';
     if (db === '') throw new WomError('invalid_request');
-    return openStore(db);
+    return openStore(db, { create: false });
   };
   const invite = command(ops, 'admin invite');
   command(invite, 'admin invite create', { group: 'slug', uses: 'n' }).action((opts: { group?: string; uses?: string }) => {

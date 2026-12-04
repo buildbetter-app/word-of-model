@@ -52,16 +52,19 @@ Both public origin and proxy hops must be set in the container. An unset `WOM_PU
 
 ## Operate the service
 
-The admin commands open the database directly. Run them on the service host, or use `docker exec wom-local node /app/wom.mjs admin …` for the container. There is no admin HTTP API.
+Run the admin commands against the same SQLite file that the service opened. For a container, run the subcommands inside the service container with database path `/data/wom.sqlite`. The file must already exist.
 
 ```sh
 node dist/wom.mjs admin --db ./wom-data/wom.sqlite invite create --group my-team --uses 5
 node dist/wom.mjs admin --db ./wom-data/wom.sqlite invite list
 node dist/wom.mjs admin --db ./wom-data/wom.sqlite reporter list
+# Set reporter_id to the intended ID from the list before running these two commands.
+node dist/wom.mjs admin --db ./wom-data/wom.sqlite reporter set-group "$reporter_id" review-team
+node dist/wom.mjs admin --db ./wom-data/wom.sqlite reporter revoke "$reporter_id"
 node dist/wom.mjs admin --db ./wom-data/wom.sqlite backup ./wom-data/wom-backup.sqlite
 ```
 
-An invite code is printed once. Give it only to the intended reporter. A group's reporters share one vote in public aggregates. To revoke a reporter, use `wom admin reporter revoke <reporter_id>`; its reviews no longer count when aggregates are recomputed. Use `wom admin reporter set-group <reporter_id> <slug>` to reassign a group or `none` to remove that assignment. Take database backups with `wom admin backup` rather than copying a live database file without its WAL. To restore, stop the service, keep the old files separately, restore a consistent backup, then restart.
+An invite code is printed once. Give it only to the intended reporter. A group's reporters share one vote in public aggregates. Use `none` as the group to remove a group assignment. Revocation excludes the reporter's reviews from the next public answer. Take backups with the command above so the copy includes SQLite's committed WAL state. To restore, stop the service, keep the old files separately, restore the backup, then restart.
 
 ## Draft releases
 

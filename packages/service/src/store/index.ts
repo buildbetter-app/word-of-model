@@ -1,6 +1,7 @@
 import { chmodSync, closeSync, fchmodSync, lstatSync, mkdtempSync, openSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 import {
   ANON_REPORTER_RETENTION_DAYS, ANON_REVIEW_RETENTION_DAYS, CHECKS, FAILURE_MODES, WomError, isInfraOnly,
 } from '@wom/contract';
@@ -124,9 +125,9 @@ function sqliteStore(db: DatabaseSync, dbPath: string): Store {
       transaction(db, 'BEGIN IMMEDIATE', () => {
         db.prepare('DELETE FROM daily_counters WHERE day < ?').run(addDays(day, -1));
         db.prepare(`DELETE FROM reviews WHERE created_on < ? AND reporter_id IN (
-          SELECT id FROM reporters WHERE identity <> 'invite'
+          SELECT id FROM reporters WHERE identity = 'anonymous'
         )`).run(addDays(day, 1 - ANON_REVIEW_RETENTION_DAYS));
-        db.prepare(`DELETE FROM reporters WHERE identity <> 'invite' AND created_on < ?
+        db.prepare(`DELETE FROM reporters WHERE identity = 'anonymous' AND created_on < ?
           AND NOT EXISTS (SELECT 1 FROM reviews WHERE reporter_id = reporters.id)`)
           .run(addDays(day, -ANON_REPORTER_RETENTION_DAYS));
       });
@@ -244,13 +245,18 @@ function sqliteStore(db: DatabaseSync, dbPath: string): Store {
   };
 }
 
-export function openStore(dbPath: string): Store {
+export function openStore(dbPath: string, { create = true }: { create?: boolean } = {}): Store {
   let db: DatabaseSync | undefined;
   try {
     const path = resolveDatabasePath(dbPath);
-    privateDatabaseFile(path);
+    privateDatabaseFile(path, create);
     privateSidecars(path);
-    db = new DatabaseSync(path, { timeout: 5000 });
+    // SQLite's mode=rw refuses to create the file even if it disappears
+    // after the permission checks. The URI is constructed from a plain path.
+    const existing = pathToFileURL(path);
+    existing.searchParams.set('mode', 'rw');
+    db = new DatabaseSync(existing.href, { timeout: 5000 });
+    if (!create && !db.prepare("SELECT 1 FROM meta WHERE key = 'schema_version'").get()) throw new WomError('internal');
     const mode = db.prepare('PRAGMA journal_mode = WAL').get();
     if (mode?.journal_mode !== 'wal') throw new WomError('internal');
     db.exec('PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
@@ -268,17 +274,20 @@ function resolveDatabasePath(value: string): string {
   return join(realpathSync(dirname(path)), basename(path));
 }
 
-function privateDatabaseFile(path: string): void {
-  try {
-    createPrivateFile(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    const file = lstatSync(path);
-    if (!file.isFile()) throw new WomError('internal');
-    if ((file.mode & 0o777) !== 0o600) {
-      try { chmodSync(path, 0o600); } catch {
-        console.error('{"event":"sqlite_permissions_error"}');
-      }
+function privateDatabaseFile(path: string, create: boolean): void {
+  if (create) {
+    try {
+      createPrivateFile(path);
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  const file = lstatSync(path);
+  if (!file.isFile()) throw new WomError('internal');
+  if ((file.mode & 0o777) !== 0o600) {
+    try { chmodSync(path, 0o600); } catch {
+      console.error('{"event":"sqlite_permissions_error"}');
     }
   }
 }

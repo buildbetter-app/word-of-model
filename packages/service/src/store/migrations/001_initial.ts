@@ -64,12 +64,16 @@ INSERT INTO meta (key, value) VALUES ('visibility_epoch', '0'), ('last_utc_day',
 
 CREATE TRIGGER reporters_update_visibility
 AFTER UPDATE OF revoked, group_slug ON reporters
-WHEN OLD.revoked IS NOT NEW.revoked OR OLD.group_slug IS NOT NEW.group_slug
+WHEN OLD.identity = 'invite' AND (OLD.revoked = 0 OR NEW.revoked = 0)
+ AND (OLD.revoked IS NOT NEW.revoked OR OLD.group_slug IS NOT NEW.group_slug)
+ AND EXISTS (SELECT 1 FROM reviews WHERE reporter_id = OLD.id)
 BEGIN
   UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'visibility_epoch';
 END;
 CREATE TRIGGER reporters_delete_visibility
-AFTER DELETE ON reporters
+BEFORE DELETE ON reporters
+WHEN OLD.identity = 'invite' AND OLD.revoked = 0
+ AND EXISTS (SELECT 1 FROM reviews WHERE reporter_id = OLD.id)
 BEGIN
   UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'visibility_epoch';
 END;
