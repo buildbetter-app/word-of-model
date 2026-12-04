@@ -334,11 +334,9 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
 
 const routes = ['/healthz', '/v1/status', '/v1/vocab', '/v1/snapshot', '/v1/lookup', '/v1/benchmarks', '/v1/reviews',
   '/v1/reporters', '/v1/reporters/me', '/v1/reporters/me/token', '/mcp', 'unmatched'];
-const sdkWarning = "responseMode: 'json' drops mid-call notifications. subscriptions/listen streams are always served over SSE regardless; other notifications emitted before a result are dropped.";
 
 function serviceLog(text: string): void {
   for (const line of text.split('\n').filter(Boolean)) {
-    if (line === sdkWarning) continue;
     const data = object(JSON.parse(line));
     if (data.event === 'http_framing_rejected') keys(data, ['event']);
     else if (data.event === 'listening') {

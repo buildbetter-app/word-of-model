@@ -33,9 +33,12 @@ export function checkBundleFiles(bundle: string, metafile: string, notices: stri
     assert(match, 'Cannot read an inlined package name from dist/meta.json');
     packages.add(match[0]);
   }
-  // One explicit Markdown heading per exact package name (a shared license may follow).
-  for (const name of packages) assert(notices.split('\n').some((line) => line === `### ${name}`), `Missing notice for ${name}`);
-  return { bytes, packages: [...packages].sort() };
+  const runtimeNotices = notices.split(/^## /m).find(section => section.startsWith('Runtime JavaScript in the bundle\n'));
+  assert(runtimeNotices, 'Missing runtime dependency notice section');
+  const listed = Array.from(runtimeNotices.matchAll(/^### (\S+)$/gm), match => match[1]!).sort();
+  const bundled = [...packages].sort();
+  assert.deepEqual(listed, bundled, 'Runtime notices must name exactly the packages inlined in the bundle');
+  return { bytes, packages: bundled };
 }
 
 if (import.meta.main) {

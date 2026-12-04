@@ -166,8 +166,7 @@ async function crashBoundary(): Promise<void> {
       const argv = mode === 'serve' ? [mode, '--port', '0', '--db', join(scratch, 'crash.sqlite')] : [mode];
       const crash = await run(`${mode} ${cause}`, argv, { preload, env: { SMOKE_CRASH: cause } });
       assert.equal(crash.code, 1);
-      const startup = mode === 'serve' ? "responseMode: 'json' drops mid-call notifications. subscriptions/listen streams are always served over SSE regardless; other notifications emitted before a result are dropped.\n" : '';
-      assert.equal(crash.stderr, startup + '{"error":"internal"}\n');
+      assert.equal(crash.stderr, '{"error":"internal"}\n');
       if (mode === 'mcp') assert.equal(crash.stdout, '');
     }
   }

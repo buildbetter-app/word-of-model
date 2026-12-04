@@ -231,7 +231,7 @@ export function createMcpFetch(o: {
     contexts.delete(key);
     if (ctx === undefined) throw new WomError('internal');
     return buildMcpServer(o.backendFor(ctx()), { version, readOnly: false });
-  }, { legacy: 'stateless', responseMode: 'json', maxRequestBodySize: MCP_BODY_MAX_BYTES });
+  }, { legacy: 'stateless', maxRequestBodySize: MCP_BODY_MAX_BYTES });
 
   return async (request, authorize) => {
     let id: RpcId | null = null;

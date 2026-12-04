@@ -1,5 +1,5 @@
 import { METHODS } from 'node:http';
-import type { HttpBindings } from '@hono/node-server';
+import type { IncomingMessage } from 'node:http';
 import {
   AUTH_FAILURES_PER_PREFIX_PER_HOUR, BenchmarksInput, BenchmarksOutput, CONTRACT_VERSION, ErrorBody, Health,
   HTTP_STATUS, LookupInput, LookupOutput, MCP_BODY_MAX_BYTES, READS_PER_PREFIX_PER_MINUTE,
@@ -19,6 +19,7 @@ import { requireCaller, runtimeOf } from './service.ts';
 import type { Service } from './service.ts';
 import { HOUR_MS, MINUTE_MS } from './time.ts';
 
+type HttpBindings = { incoming: IncomingMessage };
 type Env = { Bindings: HttpBindings | undefined; Variables: { private: boolean; reporter: ReporterId; body: Buffer<ArrayBuffer> } };
 type Ctx = Context<Env>;
 const JSON_TYPE = 'application/json; charset=utf-8';
