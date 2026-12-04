@@ -1,7 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import { parseSnapshot } from '@wom/catalog';
 import {
   Benchmark, CatalogVersion, ENUMS, Harness, IsoDate, LabId, ModelId, PartialDate,
-  ProviderKey, Redirect, Revision, URLS, UpstreamKey, Version, splitModelId,
+  ProviderKey, Redirect, Revision, SOURCE_URLS, URLS, UpstreamKey, Version, splitModelId,
 } from '@wom/contract';
 import type { Snapshot } from '@wom/contract';
 import { z } from 'zod';
@@ -137,44 +138,81 @@ export function publishedHarnesses(registry: Registry): Harness[] {
     ({ id, aliases: [...aliases], vendor, kind, source: 'registry' }));
 }
 
+export const sourceDefinitions = [
+  { id: 'models-dev', url: SOURCE_URLS['models-dev'], licence: 'MIT' },
+  { id: 'registry', url: SOURCE_URLS.registry, licence: 'MIT' },
+  { id: 'terminal-bench', url: SOURCE_URLS['terminal-bench'], licence: 'Apache-2.0' },
+] as const;
+
+export function registryProjection(registry: Registry) {
+  return {
+    labs: registry.labs.map(({ id }) => ({ id })).sort(byId),
+    models: registry.models.map(({ id, aliases }) => ({ id, lab: splitModelId(id)!.lab, aliases, source: 'models-dev' as const })),
+    redirects: [...registry.redirects].sort((a, b) => compare(a.from, b.from)),
+    harnesses: publishedHarnesses(registry),
+    benchmarks: [...registry.benchmarks].sort(byId),
+  };
+}
+
+export function registryCounts(registry: Registry, projection: ReturnType<typeof registryProjection>) {
+  return {
+    records_used: Object.values(projection).reduce((total, rows) => total + rows.length, 0),
+    records_skipped: registry.harnesses.length - projection.harnesses.length,
+  };
+}
+
+/** A trusted published projection may only be extended while awaiting refresh. */
+export function extendsRegistry(previous: Registry, next: Registry): boolean {
+  const before = registryProjection(previous);
+  const after = registryProjection(next);
+  function contains<T>(old: readonly T[], current: readonly T[], key: (row: T) => string, equal: (before: T, after: T) => boolean = isDeepStrictEqual): boolean {
+    const byKey = new Map(current.map(row => [key(row), row]));
+    return old.every(row => {
+      const present = byKey.get(key(row));
+      return present !== undefined && equal(row, present);
+    });
+  }
+  const id = (row: { id: string }) => row.id;
+  function sameWithAdditiveAliases<T extends { aliases: string[] }>({ aliases, ...row }: T, { aliases: current, ...present }: T) {
+    return aliases.every(alias => current.includes(alias)) && isDeepStrictEqual(row, present);
+  }
+  return contains(before.labs, after.labs, id) &&
+    contains(before.models, after.models, id, sameWithAdditiveAliases) &&
+    contains(before.redirects, after.redirects, row => row.from) &&
+    contains(before.harnesses, after.harnesses, id, sameWithAdditiveAliases) &&
+    contains(before.benchmarks, after.benchmarks, id);
+}
+
 const enumStrings = new Set<string>(Object.values(ENUMS).flatMap(values => Array.from(values).filter(v => typeof v === 'string')));
 const urls = new Set<string>(URLS);
 
-/** The check accepts a previous snapshot while new identities await their first refresh. */
-export function checkSnapshotRegistry(input: unknown, registry: Registry): Snapshot {
+export function checkSnapshotRegistry(input: unknown, registry: Registry, revision: Revision): Snapshot {
   let snapshot: Snapshot;
   try {
     snapshot = parseSnapshot(input);
   } catch {
     fail('snapshot_schema');
   }
+  const expected = registryProjection(registry);
+  const actual = {
+    labs: snapshot.labs,
+    models: snapshot.models.map(({ id, lab, aliases, source }) => ({ id, lab, aliases, source })),
+    redirects: snapshot.redirects,
+    harnesses: snapshot.harnesses,
+    benchmarks: snapshot.benchmarks,
+  };
+  const sources = snapshot.sources.map(({ id, url, licence }) => ({ id, url, licence }));
+  const registrySource = snapshot.sources.find(row => row.id === 'registry');
+  if (!isDeepStrictEqual(actual, expected) || !isDeepStrictEqual(sources, sourceDefinitions) ||
+      registrySource === undefined || registrySource.revision !== revision ||
+      !isDeepStrictEqual({
+        records_used: registrySource.records_used, records_skipped: registrySource.records_skipped,
+      }, registryCounts(registry, expected))) fail('snapshot_registry');
+
   const labs = new Set(registry.labs.map(row => row.id));
   const models = modelNames(registry);
-  const harnesses = new Set(registry.harnesses.flatMap(({ id, aliases }) => [id, ...aliases]));
+  const harnesses = new Set(expected.harnesses.flatMap(({ id, aliases }) => [id, ...aliases]));
   const benchmarks = new Set(registry.benchmarks.map(row => row.id));
-  const mustBelong = (items: string[], known: ReadonlySet<string>) => {
-    if (items.some(item => !known.has(item))) fail('snapshot_registry');
-  };
-  // Do not let a date-, version- or enum-shaped id pass by the leaf test alone.
-  mustBelong(snapshot.labs.map(row => row.id), labs);
-  const approvedModels = new Map(registry.models.map(row => [row.id, new Set(row.aliases)]));
-  const approvedRedirects = new Map(registry.redirects.map(row => [row.from, row.to]));
-  const approvedHarnesses = new Map(publishedHarnesses(registry).map(row => [row.id, new Set(row.aliases)]));
-  for (const row of snapshot.models) {
-    const aliases = approvedModels.get(row.id);
-    if (aliases === undefined) fail('snapshot_registry');
-    mustBelong(row.aliases, aliases);
-  }
-  for (const row of snapshot.redirects) {
-    if (approvedRedirects.get(row.from) !== row.to) fail('snapshot_registry');
-  }
-  for (const row of snapshot.harnesses) {
-    const aliases = approvedHarnesses.get(row.id);
-    if (aliases === undefined) fail('snapshot_registry');
-    mustBelong(row.aliases, aliases);
-  }
-  mustBelong(snapshot.benchmarks.map(row => row.id), benchmarks);
-
   const pending: unknown[] = [snapshot];
   while (pending.length !== 0) {
     const value = pending.pop();

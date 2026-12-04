@@ -1,3 +1,4 @@
+import type { ProposalFlag } from '@wom/contract';
 import {
   MODALITIES, ModelId, ModelSlug, PartialDate, SET_EFFORTS, TOKENS_MAX, USD_PER_MTOK_MAX,
   USD_SIGNIFICANT_DIGITS, splitModelId,
@@ -15,7 +16,7 @@ export type ModelImport = {
   unknownStatus: ModelId[];
   acknowledgements: Acknowledgement[];
 };
-export type Candidate = { id: ModelId; aliases: ModelId[]; flags: ('no_digit' | 'deprecated' | 'single_segment')[] };
+export type Candidate = { id: ModelId; aliases: ModelId[]; flags: ProposalFlag[] };
 
 export function decodeModelFeed(bytes: Uint8Array): Raw {
   try {

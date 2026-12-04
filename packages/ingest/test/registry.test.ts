@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkSnapshotRegistry, publishedHarnesses, validateRegistry, checkAppendOnly } from '../src/registry.ts';
+import { parseSnapshot } from '@wom/catalog';
+import type { Snapshot } from '@wom/contract';
+import { checkSnapshotRegistry, publishedHarnesses, validateRegistry, checkAppendOnly, extendsRegistry } from '../src/registry.ts';
 import { MARKER, SENTENCE_ID, prior, registryInput } from './fixtures.ts';
 
 const fails = (input: unknown, code: string) => assert.throws(() => validateRegistry(input), { code });
@@ -90,14 +92,16 @@ test('R8 — source alias keys are bounded and target current ids only', () => {
   ]) fails({ ...valid, 'source-aliases': { 'terminal-bench': entries } }, 'registry_source_alias');
 });
 
+const revision = '0'.repeat(40);
+
 test('R9 — schema and field-aware registry guard reject text and unapproved identifiers', () => {
   // Use the fixture benchmark id here, as the fixture itself names `bench-a`.
   const registry = validateRegistry({ ...registryInput(), benchmarks: prior().benchmarks });
-  checkSnapshotRegistry(prior(), registry);
+  checkSnapshotRegistry(prior(), registry, revision);
   const poisoned = prior();
   poisoned.models[0]!.aliases = ['alpha/2026-01-01'];
-  assert.throws(() => checkSnapshotRegistry(poisoned, registry), { code: 'snapshot_registry' });
-  assert.throws(() => checkSnapshotRegistry({ ...prior(), models: [{ ...prior().models[0], display_name: MARKER }] }, registry),
+  assert.throws(() => checkSnapshotRegistry(poisoned, registry, revision), { code: 'snapshot_registry' });
+  assert.throws(() => checkSnapshotRegistry({ ...prior(), models: [{ ...prior().models[0], display_name: MARKER }] }, registry, revision),
     { code: 'snapshot_schema' });
 });
 
@@ -107,10 +111,44 @@ test('R10 — reject wrong alias owner, wrong redirect target, and an unverified
   const alias = prior();
   alias.models[1]!.aliases = alias.models[0]!.aliases;
   alias.models[0]!.aliases = [];
-  assert.throws(() => checkSnapshotRegistry(alias, registry), { code: 'snapshot_registry' });
+  assert.throws(() => checkSnapshotRegistry(alias, registry, revision), { code: 'snapshot_registry' });
   const redirect = prior();
   redirect.redirects[0]!.to = 'alpha/one-1';
-  assert.throws(() => checkSnapshotRegistry(redirect, registry), { code: 'snapshot_registry' });
+  assert.throws(() => checkSnapshotRegistry(redirect, registry, revision), { code: 'snapshot_registry' });
   input.harnesses.find(({ id }) => id === 'h-one')!.verified_on = null;
-  assert.throws(() => checkSnapshotRegistry(prior(), validateRegistry(input)), { code: 'snapshot_registry' });
+  assert.throws(() => checkSnapshotRegistry(prior(), validateRegistry(input), revision), { code: 'snapshot_registry' });
+});
+
+const projectionCases: [string, (snapshot: Snapshot) => void][] = [
+  ['labs', snapshot => { snapshot.labs.push({ id: 'gamma' }); }],
+  ['model aliases', snapshot => { snapshot.models[0]!.aliases = []; }],
+  ['missing model', snapshot => { snapshot.models.splice(1, 1); snapshot.results = snapshot.results.filter(r => r.model !== 'alpha/one-2'); snapshot.support = snapshot.support.filter(r => r.model !== 'alpha/one-2'); }],
+  ['redirects', snapshot => { snapshot.redirects = []; }],
+  ['harness metadata', snapshot => { Object.assign(snapshot.harnesses.find(row => row.id === 'h-one')!, { vendor: 'beta', kind: 'ide' }); }],
+  ['benchmark link-outs', snapshot => { snapshot.benchmarks.find(row => row.id === 'bench-b')!.url = 'https://www.tbench.ai/'; }],
+  ['source definitions', snapshot => { snapshot.sources[2]!.url = snapshot.sources[0]!.url; }],
+  ['registry revision', snapshot => { snapshot.sources[1]!.revision = 'a'.repeat(64); }],
+  ['registry counts', snapshot => { snapshot.sources[1]!.records_used++; }],
+];
+
+for (const [section, mutate] of projectionCases) {
+  test(`R11 — reject a schema-valid change to ${section}`, () => {
+    const registry = validateRegistry({ ...registryInput(), benchmarks: prior().benchmarks });
+    const candidate = prior();
+    mutate(candidate);
+    parseSnapshot(candidate);
+    assert.throws(() => checkSnapshotRegistry(candidate, registry, revision), { code: 'snapshot_registry' });
+  });
+}
+
+test('R12 — additions extend the approved projection without changing prior rows', () => {
+  const input = { ...registryInput(), benchmarks: prior().benchmarks };
+  const published = validateRegistry(input);
+  input.models[0]!.aliases.push('alpha/one-1-short');
+  input.models.push({ id: 'beta/two-2', aliases: [] });
+  const extended = validateRegistry(input);
+  assert(extendsRegistry(published, extended));
+  assert.throws(() => checkSnapshotRegistry(prior(), extended, revision), { code: 'snapshot_registry' });
+  input.harnesses.find(row => row.id === 'h-one')!.vendor = 'beta';
+  assert(!extendsRegistry(published, validateRegistry(input)));
 });

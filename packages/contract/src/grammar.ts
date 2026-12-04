@@ -262,3 +262,6 @@ export type Url = z.infer<typeof Url>;
 export function isJsonRequestType(value: string | null | undefined): boolean {
   return typeof value === 'string' && /^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i.test(value);
 }
+
+/** A clipped SHA-256 digest used in the public refresh candidate summary. */
+export const RefreshHashPrefix = z.string().max(12).regex(/^[0-9a-f]{12}$/);

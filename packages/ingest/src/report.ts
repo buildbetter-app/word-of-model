@@ -1,3 +1,4 @@
+import { RefreshCandidateSummary, parseOutput } from '@wom/contract';
 import type { Snapshot, SourceId } from '@wom/contract';
 import type { Candidate, ModelImport } from './models-dev.ts';
 import type { TerminalImport } from './terminal-bench.ts';
@@ -10,7 +11,7 @@ function reasonCounts(counts: Map<string, number>): Record<string, number> {
 export function makeReport(o: {
   changed: boolean; previous: Snapshot; next: Snapshot; models: ModelImport;
   terminal: TerminalImport; proposals: { candidates: Candidate[]; audit: Audit };
-}): { summary: string; report: string; publicReport: string; newCandidates: number } {
+}): { summary: string; report: string; publicReport: string; candidateSummary: string; newCandidates: number } {
   const { models, terminal, next, previous, proposals, changed } = o;
   const lastModels = new Map(previous.models.map(row => [row.id, jsonText(row)]));
   const changedModels = next.models.filter(row => lastModels.get(row.id) !== jsonText(row)).map(row => row.id);
@@ -33,10 +34,11 @@ export function makeReport(o: {
   const candidates = proposals.candidates.map(({ id, flags }) => ({
     length: id.length, sha256_prefix: sha256(id).slice(0, 12), flags,
   }));
+  const candidateSummary = parseOutput(RefreshCandidateSummary, { new_candidates: candidates.length, candidates });
   const report = {
-    changed, catalog_version: next.catalog_version, new_candidates: proposals.candidates.length, sources,
+    changed, catalog_version: next.catalog_version, ...candidateSummary, sources,
     models_changed: changedModels, needs_acknowledgement: models.acknowledgements,
-    models_with_unknown_status: models.unknownStatus, candidates, rejected: details,
+    models_with_unknown_status: models.unknownStatus, rejected: details,
   };
   const summary = ['# Catalog refresh', '', `Snapshot changed: ${changed ? 'yes' : 'no'}.`, '', '## Sources', ''];
   for (const source of sources) {
@@ -59,5 +61,5 @@ export function makeReport(o: {
     { source, reason, length, sha256_prefix }
   )) };
   return { summary: `${summary.join('\n')}\n`, report: jsonText(report), publicReport: jsonText(publicReport),
-    newCandidates: proposals.candidates.length };
+    candidateSummary: jsonText(candidateSummary), newCandidates: candidates.length };
 }

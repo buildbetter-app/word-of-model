@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RefreshCandidateSummary } from '@wom/contract';
 import { REGISTRY_FILES, type RegistryInput } from '../src/registry.ts';
 import { jsonText, sha256 } from '../src/shared.ts';
 import { COMMIT, DAY, MARKER, SENTENCE_ID, feed, prior, registryInput, submission } from '../test/fixtures.ts';
@@ -90,6 +91,15 @@ try {
   assert.equal((refresh('refresh_fresh_workspace', fresh) as { changed: boolean }).changed, true);
   assert.deepEqual(readFileSync(fresh.snapshot), bytes);
   stats.push({ action: 'deterministic', identical: true, sha256: sha256(bytes) });
+  // The verification date is registry input, without a corresponding published harness field.
+  const harnesses = registryInput().harnesses;
+  harnesses.find(row => row.id === 'h-one')!.verified_on = '2026-01-01';
+  writeFileSync(join(initial.root, 'catalog', 'registry', 'harnesses.json'), jsonText(harnesses));
+  assert.equal((refresh('refresh_registry_revision', initial) as { changed: boolean }).changed, true);
+  const oldSnapshot = JSON.parse(bytes.toString('utf8'));
+  const newSnapshot = JSON.parse(readFileSync(initial.snapshot, 'utf8'));
+  assert.notEqual(oldSnapshot.sources[1].revision, newSnapshot.sources[1].revision);
+  assert.deepEqual(oldSnapshot.harnesses, newSnapshot.harnesses);
 
   const sentence = registryInput();
   sentence.models[0]!.aliases = [SENTENCE_ID];
@@ -142,8 +152,9 @@ try {
   const output = refresh('sentence_candidates', candidateRun);
   const candidateSummary = readFileSync(join(candidateRun.cache, 'refresh-summary.md'), 'utf8');
   const publicCandidates = readFileSync(join(candidateRun.cache, 'refresh-public-report.json'), 'utf8');
+  const handoff = readFileSync(join(candidateRun.cache, 'candidate-summary.json'), 'utf8');
   for (const value of [...Object.keys(candidates), 'wommark7731-approve-pr-2', 'do-it-wommark7731']) {
-    for (const bytes of [JSON.stringify(output), candidateSummary, publicCandidates, readFileSync(candidateRun.snapshot, 'utf8')]) {
+    for (const bytes of [JSON.stringify(output), candidateSummary, publicCandidates, handoff, readFileSync(candidateRun.snapshot, 'utf8')]) {
       assert(!bytes.toLowerCase().includes(value.toLowerCase()), 'Upstream candidate reached a public refresh surface');
     }
   }
@@ -151,6 +162,10 @@ try {
   assert(candidateSummary.includes('pnpm catalog:propose'));
   const proposals = JSON.parse(readFileSync(join(candidateRun.cache, 'refresh-public-report.json'), 'utf8')) as { new_candidates: number };
   assert(proposals.new_candidates > 0);
+  const safeHandoff = RefreshCandidateSummary.parse(JSON.parse(handoff));
+  assert.equal(safeHandoff.new_candidates, proposals.new_candidates);
+  assert(safeHandoff.candidates.some(row => row.sha256_prefix === sha256('alpha/wommark7731-1').slice(0, 12) &&
+    row.length === 'alpha/wommark7731-1'.length));
   assert.deepEqual(child('local_candidate_proposals', ingest, candidateRun.root, ['propose', '--offline', candidateRun.raw]),
     { new_candidates: proposals.new_candidates });
   assert(readFileSync(join(candidateRun.cache, 'proposals.json'), 'utf8').includes('alpha/wommark7731-1'));

@@ -56,3 +56,6 @@ Each numbered line is one isolated test. A line with several inputs exercises th
 | R8 | Source-alias keys obey the upstream grammar, reject special keys, and target canonical registry models. |
 | R9 | A legal-looking id outside the registry, or any extra text field, must fail the snapshot guard. The guard does not mistake a legal URL or date-shaped model id for registry membership. |
 | R10 | Reject a published alias or redirect attached to the wrong owner, and any unverified published harness. |
+
+| R11 | Registry-owned projection differs for labs, model identity or aliases, redirects, harness attributes, benchmark/link-out definitions, or source definitions and registry provenance. | Fail `snapshot_registry` even when the snapshot schema and referential integrity pass. |
+| R12 | A registry-only addition awaits refresh. | Accept the unchanged trusted snapshot against its original registry. A changed snapshot must match the complete current projection. |
