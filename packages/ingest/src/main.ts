@@ -104,8 +104,7 @@ export async function run(args: string[], root = process.cwd()): Promise<unknown
       return { new_candidates: proposals.candidates.length };
     }
 
-    // The first live build begins with the foundation's clean synthetic snapshot.
-    // It has no real registry membership, and is replaced only after a complete build.
+    // Use the committed snapshot as the facts and version baseline for this refresh.
     const previous = parsePrevious(snapshotAt(snapshotPath));
     const models = collectModelFacts(feed, registry, previous);
     const terminalDirectory = join(scratch, 'terminal-bench');

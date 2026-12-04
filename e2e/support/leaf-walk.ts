@@ -275,7 +275,7 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
   const { stdout, stderr, exit_code } = step.response;
   if (stderr) {
     assert.equal(stdout, '');
-    if (step.request.argv[0] === 'serve') {
+    if (step.request.argv[0] === 'serve' && exit_code === 2) {
       const value = object(JSON.parse(stderr));
       keys(value, ['event', 'variable']);
       assert.equal(value.event, 'config_error');

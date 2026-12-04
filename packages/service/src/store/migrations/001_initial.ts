@@ -1,16 +1,29 @@
 // Generated with the v1 contract enum lists. Keep the literals frozen when the contract evolves.
-export const reportersTable = `CREATE TABLE reporters (
-  id          TEXT PRIMARY KEY CHECK (length(id) = 24 AND id GLOB 'rep_*'),
+export const initial = `
+CREATE TABLE meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE reporters (
+  id          TEXT PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 1, 4) = 'rep_' AND substr(id, 5) NOT GLOB '*[^0-9a-f]*'),
   token_hash  TEXT NOT NULL UNIQUE CHECK (length(token_hash) = 64),
   identity    TEXT NOT NULL CHECK (identity IN ('anonymous', 'invite', 'github')),
   group_slug  TEXT CHECK (group_slug IS NULL OR
                           (length(group_slug) BETWEEN 1 AND 32 AND group_slug NOT GLOB '*[^a-z0-9-]*')),
   revoked     INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
   created_on  TEXT NOT NULL CHECK (length(created_on) = 10)
-) STRICT;`;
+) STRICT;
 
-export const reviewsTable = `CREATE TABLE reviews (
-  id              TEXT PRIMARY KEY CHECK (length(id) = 24 AND id GLOB 'rev_*'),
+CREATE TABLE invites (
+  code_hash   TEXT PRIMARY KEY CHECK (length(code_hash) = 64),
+  group_slug  TEXT NOT NULL CHECK (length(group_slug) BETWEEN 1 AND 32 AND group_slug NOT GLOB '*[^a-z0-9-]*'),
+  uses_left   INTEGER NOT NULL CHECK (uses_left >= 0),
+  created_on  TEXT NOT NULL CHECK (length(created_on) = 10)
+) STRICT;
+
+CREATE TABLE reviews (
+  id              TEXT PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 1, 4) = 'rev_' AND substr(id, 5) NOT GLOB '*[^0-9a-f]*'),
   reporter_id     TEXT NOT NULL REFERENCES reporters(id) ON DELETE CASCADE,
   revision        INTEGER NOT NULL DEFAULT 1 CHECK (revision BETWEEN 1 AND 5),
   idem_hash       TEXT CHECK (idem_hash IS NULL OR length(idem_hash) = 64),
@@ -32,30 +45,11 @@ export const reviewsTable = `CREATE TABLE reviews (
   created_on      TEXT NOT NULL CHECK (length(created_on) = 10),
   updated_on      TEXT NOT NULL CHECK (length(updated_on) = 10),
   UNIQUE (reporter_id, idem_hash)
-) STRICT;`;
+) STRICT;
 
-export const reviewIndexes = `CREATE INDEX reviews_by_model    ON reviews (model_id, created_on);
+CREATE INDEX reviews_by_model    ON reviews (model_id, created_on);
 CREATE INDEX reviews_by_harness  ON reviews (harness_id, created_on);
-CREATE INDEX reviews_by_reporter ON reviews (reporter_id, created_on);`;
-
-export const initial = `
-CREATE TABLE meta (
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL
-) STRICT;
-
-${reportersTable}
-
-CREATE TABLE invites (
-  code_hash   TEXT PRIMARY KEY CHECK (length(code_hash) = 64),
-  group_slug  TEXT NOT NULL CHECK (length(group_slug) BETWEEN 1 AND 32 AND group_slug NOT GLOB '*[^a-z0-9-]*'),
-  uses_left   INTEGER NOT NULL CHECK (uses_left >= 0),
-  created_on  TEXT NOT NULL CHECK (length(created_on) = 10)
-) STRICT;
-
-${reviewsTable}
-
-${reviewIndexes}
+CREATE INDEX reviews_by_reporter ON reviews (reporter_id, created_on);
 
 CREATE TABLE daily_counters (
   day     TEXT NOT NULL CHECK (length(day) = 10),
@@ -65,4 +59,20 @@ CREATE TABLE daily_counters (
   n       INTEGER NOT NULL CHECK (n >= 0),
   PRIMARY KEY (day, scope, subject)
 ) STRICT;
+
+INSERT INTO meta (key, value) VALUES ('visibility_epoch', '0'), ('last_utc_day', '2000-01-01');
+
+CREATE TRIGGER reporters_update_visibility
+AFTER UPDATE OF revoked, group_slug ON reporters
+WHEN OLD.revoked IS NOT NEW.revoked OR OLD.group_slug IS NOT NEW.group_slug
+BEGIN
+  UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'visibility_epoch';
+END;
+CREATE TRIGGER reporters_delete_visibility
+AFTER DELETE ON reporters
+BEGIN
+  UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'visibility_epoch';
+END;
+CREATE INDEX reviews_by_day ON reviews(created_on);
+CREATE INDEX reporters_by_identity_day ON reporters(identity, created_on);
 `;

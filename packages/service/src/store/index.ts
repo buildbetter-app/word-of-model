@@ -2,7 +2,7 @@ import { chmodSync, closeSync, fchmodSync, lstatSync, mkdtempSync, openSync, rea
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 import {
-  ANON_REPORTER_RETENTION_DAYS, ANON_REVIEW_RETENTION_DAYS, CHECKS, FAILURE_MODES, WomError, isInfraOnly, upgradeStoredId,
+  ANON_REPORTER_RETENTION_DAYS, ANON_REVIEW_RETENTION_DAYS, CHECKS, FAILURE_MODES, WomError, isInfraOnly,
 } from '@wom/contract';
 import type { GroupSlug, Identity, IsoDate, ReporterId, ReviewId, ReviewInput, Snapshot } from '@wom/contract';
 import { MINUTE_MS, addDays, utcDay } from '../time.ts';
@@ -60,7 +60,6 @@ function transaction<T>(db: DatabaseSync, mode: 'BEGIN' | 'BEGIN IMMEDIATE', run
 }
 
 function migrate(db: DatabaseSync): void {
-  db.function('wom_hex_id', (value) => upgradeStoredId(value) ?? null);
   // Read the version under the write lock so concurrent service/admin opens
   // cannot both conclude that the same migration is pending.
   while (transaction(db, 'BEGIN IMMEDIATE', () => {

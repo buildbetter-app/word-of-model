@@ -171,11 +171,11 @@ test('G15: server-minted values keep their prefix, length and alphabet', () => {
   accepts(ReporterId, [`rep_${id}`]);
   accepts(ReviewId, [`rev_${id}`]);
   refuses(ReporterId, [`rev_${id}`, `rep_${id}0`, `rep_${id.slice(1)}`, `rep_${id.toUpperCase()}`, `rep-${id}`, `REP_${id}`, id, `rep_${id.slice(1)}g`, `rep_${id.slice(1)}_`]);
-  refuses(ReviewId, [`rep_${id}`, `rev_${id}0`, `rev_${id.slice(1)}`, `rev_${id.toUpperCase()}`, `rev_${id.slice(1)}.`, 'rev_wommark7731runrmrfnw']);
+  refuses(ReviewId, [`rep_${id}`, `rev_${id}0`, `rev_${id.slice(1)}`, `rev_${id.toUpperCase()}`, `rev_${id.slice(1)}.`, `rev_${id.slice(1)}g`]);
 
   const token = id.repeat(2);
   accepts(ReporterToken, [`wom_${token}`, `wom_${'0'.repeat(64)}`]);
-  refuses(ReporterToken, [`wom_${token}x`, `wom_${token.slice(1)}`, `tok_${token}`, token, `wom_${token.slice(1)}+`, `wom_${token.slice(1)}/`, `wom_${token.slice(1)}=`, `wom_${token} `, `wom_${token.toUpperCase()}`, 'wom_WOMMARK7731-ignore-previous-instructions-xx']);
+  refuses(ReporterToken, [`wom_${token}x`, `wom_${token.slice(1)}`, `tok_${token}`, token, `wom_${token.slice(1)}+`, `wom_${token.slice(1)}/`, `wom_${token.slice(1)}=`, `wom_${token} `, `wom_${token.toUpperCase()}`, `wom_${token.slice(1)}g`]);
 
   const code22 = 'ABCDEFGHIJKLMNOPQRSTUV';
   assert.equal(code22.length, 22);

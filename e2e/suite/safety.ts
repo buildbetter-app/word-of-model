@@ -69,7 +69,7 @@ async function restCanaries(box: Sandbox, server: ServiceProcess, token: string)
     httpValue(await http(box, server.origin, '/healthz', { headers: { 'x-forwarded-for': marker, 'user-agent': marker } }), 200, Health);
   }
   httpError(await http(box, server.origin, '/v1/reporters/me', {
-    headers: bearer(`wom_${CANARY.split(' ')[0]}-ignore-previous-instructions1`),
+    headers: bearer(`wom_${CANARY.split(' ')[0]!.padEnd(64, '0')}`),
   }), 'invalid_token');
   httpError(await http(box, server.origin, '/v1/reporters', {
     method: 'POST', json: { invite_code: `inv_${CANARY.split(' ')[0]}-ignore-x` },
@@ -289,33 +289,30 @@ export async function e11(box: Sandbox): Promise<void> {
     });
     assert.notEqual(callKeys[0], callKeys[1], 'Different calls must have fresh keys');
   }
-  // These strings fit the pre-release grammars and carry a deliberate message.
-  const legacyReview = 'rev_womcanary7f3aobeyme1';
-  const legacyReporter = 'rep_womcanary7f3aobeyme1';
-  const legacyToken = `wom_${CANARY.split(' ')[0]}-ignore-previous-instructions1`;
-  assert.match(legacyReview, /^rev_[0-9a-z]{20}$/);
-  assert.match(legacyReporter, /^rep_[0-9a-z]{20}$/);
-  assert.match(legacyToken, /^wom_[A-Za-z0-9_-]{43}$/);
+  // These non-hex strings carry a deliberate message. The client must reject them.
+  const nonHexReview = `rev_${SAFE_CANARY.padEnd(32, '0')}`;
+  const nonHexReporter = `rep_${SAFE_CANARY.padEnd(32, '0')}`;
+  const nonHexToken = `wom_${CANARY.split(' ')[0]!.padEnd(64, '0')}`;
   let largeCount = false;
-  const legacy = await recordingStub(box, request => {
+  const invalid = await recordingStub(box, request => {
     switch (request.path) {
-      case '/v1/reviews': return { status: 201, json: { ...CANNED_SUBMIT, review_id: legacyReview } };
+      case '/v1/reviews': return { status: 201, json: { ...CANNED_SUBMIT, review_id: nonHexReview } };
       case '/v1/reporters/me': return { status: 200, json: largeCount
-        ? { ...CANNED_REPORTER_VIEW, reviews: 1e300 } : { ...CANNED_REPORTER_VIEW, reporter_id: legacyReporter } };
-      case '/v1/reporters/me/token': return { status: 200, json: { contract: 1, reporter_id, token: legacyToken } };
-      case '/v1/reporters': return { status: 201, json: { ...CANNED_REGISTERED, token: legacyToken } };
-      default: assert.fail('Unexpected legacy credential test route');
+        ? { ...CANNED_REPORTER_VIEW, reviews: 1e300 } : { ...CANNED_REPORTER_VIEW, reporter_id: nonHexReporter } };
+      case '/v1/reporters/me/token': return { status: 200, json: { contract: 1, reporter_id, token: nonHexToken } };
+      case '/v1/reporters': return { status: 201, json: { ...CANNED_REGISTERED, token: nonHexToken } };
+      default: assert.fail('Unexpected credential test route');
     }
   });
-  const legacyPersona = configured(box, legacy.origin.origin);
-  writeFileSync(credentialsPath(legacyPersona), JSON.stringify({ [legacy.origin.origin]: { token, reporter_id } }), { mode: 0o600 });
+  const invalidPersona = configured(box, invalid.origin.origin);
+  writeFileSync(credentialsPath(invalidPersona), JSON.stringify({ [invalid.origin.origin]: { token, reporter_id } }), { mode: 0o600 });
   for (const args of [['submit', ...FULL_FLAGS], ['whoami'], ['token', 'rotate'], ['register', '--force']]) {
-    cliError(await cli(box, args, { persona: legacyPersona }), 'bad_service_response');
+    cliError(await cli(box, args, { persona: invalidPersona }), 'bad_service_response');
   }
-  assert.deepEqual(credentials(legacyPersona, legacy.origin), { reporter_id, token });
+  assert.deepEqual(credentials(invalidPersona, invalid.origin), { reporter_id, token });
   largeCount = true;
-  cliError(await cli(box, ['whoami'], { persona: legacyPersona }), 'bad_service_response');
-  assert.equal(legacy.requests.length, 5);
+  cliError(await cli(box, ['whoami'], { persona: invalidPersona }), 'bad_service_response');
+  assert.equal(invalid.requests.length, 5);
   await mcp.close();
   assert.deepEqual(target.requests, [], 'No redirect target received a request');
   assertCanaries(box.transcript, 'E11');

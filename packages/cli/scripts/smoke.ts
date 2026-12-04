@@ -12,7 +12,6 @@ import { CLI_COMMANDS, ErrorBody, EXIT_CODE, IdempotencyKey, LookupOutput, Revie
 import type { ErrorCode, ReviewInput } from '@wom/contract';
 import {
   CANNED_BENCHMARKS,
-  CANNED_LOOKUP,
   CANNED_REGISTERED,
   CANNED_REPORTER_DELETED,
   CANNED_REPORTER_VIEW,
@@ -27,7 +26,6 @@ import manifest from '../../../package.json' with { type: 'json' };
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const fixture = fileURLToPath(new URL('../../../dist/wom-fixture.mjs', import.meta.url));
-const canned = fileURLToPath(new URL('./canned-cli.ts', import.meta.url));
 const noNetwork = fileURLToPath(new URL('./no-network.ts', import.meta.url));
 const transcript = fileURLToPath(new URL('../artifacts/smoke.jsonl', import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), 'wom-cli-smoke-'));
@@ -67,11 +65,11 @@ function result(check: string, outcome: 'pass' | 'skip', reason?: string): void 
 }
 
 type Run = { code: number | null; stdout: string; stderr: string };
-type RunOptions = { offline?: boolean; canned?: boolean; env?: Record<string, string>; stdin?: string; cwd?: string; preload?: string };
+type RunOptions = { offline?: boolean; env?: Record<string, string>; stdin?: string; cwd?: string; preload?: string };
 async function run(scenario: string, argv: string[], options: RunOptions = {}): Promise<Run> {
   step = scenario;
   const start = performance.now();
-  const args = [...(options.preload ? ['--import', options.preload] : []), ...(options.offline ? ['--import', noNetwork] : []), options.canned ? canned : fixture, ...argv];
+  const args = [...(options.preload ? ['--import', options.preload] : []), ...(options.offline ? ['--import', noNetwork] : []), fixture, ...argv];
   const run = await new Promise<Run>((resolve) => {
     const child = execFile(process.execPath, args, {
       cwd: options.cwd ?? root,
@@ -84,7 +82,7 @@ async function run(scenario: string, argv: string[], options: RunOptions = {}): 
     child.stdin?.end(options.stdin);
   });
   record({
-    scenario, surface: 'cli', target: options.canned ? 'canned_catalog_process' : 'fixture_bundle', argv,
+    scenario, surface: 'cli', target: 'fixture_bundle', argv,
     exit_code: run.code, stdout: run.stdout, stderr: run.stderr, ms: Math.round(performance.now() - start),
   });
   assert.notEqual(run.code, null);
@@ -124,31 +122,18 @@ const lookups = [
   { query: 'zzz', status: 'not_found', ids: [], by: [] },
 ] as const;
 
-async function offlineChecks(catalogStub: boolean): Promise<void> {
+async function offlineChecks(): Promise<void> {
   const offline = { offline: true };
   for (const entry of lookups) {
     const inspected = await run('E1 lookup', ['lookup', entry.query, ...('kind' in entry ? ['--kind', entry.kind] : [])], offline);
-    if (catalogStub) failure(inspected, 'internal');
-    else {
-      const output = LookupOutput.parse(success(inspected, entry.status === 'not_found' ? 6 : 0));
-      assert.equal(output.status, entry.status);
-      assert.deepEqual(output.matches.map((m) => m.kind === 'model' ? m.model.id : m.harness.id), entry.ids);
-      assert.deepEqual(output.matches.map((m) => m.matched_by), entry.by);
-    }
+    const output = LookupOutput.parse(success(inspected, entry.status === 'not_found' ? 6 : 0));
+    assert.equal(output.status, entry.status);
+    assert.deepEqual(output.matches.map((m) => m.kind === 'model' ? m.model.id : m.harness.id), entry.ids);
+    assert.deepEqual(output.matches.map((m) => m.matched_by), entry.by);
   }
   const benchmarks = ['benchmarks', '--model', 'alpha/one-1'];
-  const answer = await run('E1 benchmarks', benchmarks, offline);
-  if (catalogStub) {
-    failure(answer, 'internal');
-    result('E1 catalog answers (including lookup not_found with stdout)', 'skip', 'foundation catalog seams still throw internal');
-    const development = { offline: true, canned: true };
-    assert.deepEqual(success(await run('canned catalog lookup adapter', ['lookup', 'one-1'], development)), CANNED_LOOKUP);
-    assert.deepEqual(success(await run('canned catalog benchmarks adapter', benchmarks, development)), CANNED_BENCHMARKS);
-    result('catalog CLI output wiring against canned answers', 'pass');
-  } else {
-    assert.deepEqual(success(answer), CANNED_BENCHMARKS);
-    result('E1 fixture catalog answers and lookup exit 6 with stdout', 'pass');
-  }
+  assert.deepEqual(success(await run('E1 benchmarks', benchmarks, offline)), CANNED_BENCHMARKS);
+  result('E1 fixture catalog answers and lookup exit 6 with stdout', 'pass');
   assert.deepEqual(success(await run('E1 vocab', ['vocab'], offline)), VOCAB);
   assert.deepEqual(success(await run('E1 status', ['status'], offline)), {
     contract: 1, version: bundleVersion, catalog_version: catalogVersion, config_path: directory,
@@ -156,9 +141,7 @@ async function offlineChecks(catalogStub: boolean): Promise<void> {
   });
   failure(await run('E1 reviews without URL', ['reviews', '--model', review.model_id], offline), 'service_not_configured');
   failure(await run('E1 submit without URL', submitFlags, offline), 'service_not_configured');
-  assert.deepEqual(success(await run('benchmarks never contact a configured origin', ['--url', unusedOrigin, ...benchmarks], {
-    offline: true, canned: catalogStub,
-  })), CANNED_BENCHMARKS);
+  assert.deepEqual(success(await run('benchmarks never contact a configured origin', ['--url', unusedOrigin, ...benchmarks], offline)), CANNED_BENCHMARKS);
   assert.equal(readFileSync(networkLog, 'utf8'), '');
   result('E1 vocab/status exit 0, reviews/submit exit 3, zero socket or DNS attempts', 'pass');
 }
@@ -265,7 +248,7 @@ async function requestBody(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
 }
 
-async function onlineChecks(catalogStub: boolean): Promise<void> {
+async function onlineChecks(): Promise<void> {
   step = 'loopback setup';
   const backend = createCannedBackend();
   let activeToken = CANNED_REGISTERED.token;
@@ -337,7 +320,7 @@ async function onlineChecks(catalogStub: boolean): Promise<void> {
     }
   });
   const env = { WOM_URL: main };
-  const client = { env, canned: catalogStub };
+  const client = { env };
 
   const { token: _token, ...registration } = CANNED_REGISTERED;
   assert.deepEqual(success(await run('register stores but does not print token', ['register'], { env })), registration);
@@ -478,14 +461,10 @@ try {
   mkdirSync(fileURLToPath(new URL('../artifacts/', import.meta.url)), { recursive: true });
   writeFileSync(transcript, '');
   writeFileSync(networkLog, '');
-  // Skip real answers only when the foundation's explicit stub marker is
-  // present, never just because a built CLI command happened to fail.
-  const catalogSource = readFileSync(join(root, 'packages/catalog/src/index.ts'), 'utf8');
-  const catalogStub = catalogSource.startsWith('// Slice A replaces this foundation stub.');
-  await offlineChecks(catalogStub);
+  await offlineChecks();
   await refusals();
   await crashBoundary();
-  await onlineChecks(catalogStub);
+  await onlineChecks();
   result('real serve /v1/status and /mcp, stdio MCP, durability, real-catalog smoke', 'skip', 'cross-slice scenarios E2/E3/E7/E8/E13/E14 are in the integrated E2E suite');
   process.stdout.write('Saved packages/cli/artifacts/smoke.jsonl\n');
 } catch {

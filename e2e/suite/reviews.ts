@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ReporterDeleted, ReporterView, ReviewsOutput, Snapshot, SubmitOutput } from '@wom/contract';
-import { initial } from '../../packages/service/src/store/migrations/001_initial.ts';
-import { visibility } from '../../packages/service/src/store/migrations/002_visibility.ts';
 import { FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import {
   admin, cliError, cliOK, cliValue, configured, credentials, credentialsPath, FULL, FULL_FLAGS, httpError,
@@ -155,63 +152,7 @@ export async function e6(box: Sandbox): Promise<void> {
   assert.equal((await readReviews(box, cached, another)).summary.evidence, 'insufficient');
 }
 
-async function upgradePreReleaseStorage(box: Sandbox): Promise<void> {
-  const path = join(box.path, 'legacy.sqlite');
-  const reporter = 'rep_' + '0'.repeat(19) + 'z';
-  const review = 'rev_' + '0'.repeat(19) + 'y';
-  const upgradedReporter = 'rep_' + '0'.repeat(30) + '23';
-  const upgradedReview = 'rev_' + '0'.repeat(30) + '22';
-  const bytes = Buffer.alloc(32, 0xab);
-  const legacyToken = 'wom_' + bytes.toString('base64url');
-  const token = 'wom_' + bytes.toString('hex');
-  box.transcript.redactSecret(legacyToken);
-  box.transcript.redactSecret(token);
-  const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-  const day = new Date().toISOString().slice(0, 10);
-  const key = 'a'.repeat(22);
-  const submitted = { ...FULL, review_id: review };
-  const bodyHash = hash(JSON.stringify(submitted, Object.keys(submitted).sort()));
-  const oldDb = new DatabaseSync(path);
-  try {
-    oldDb.exec(initial);
-    oldDb.exec(visibility);
-    oldDb.exec("INSERT INTO meta VALUES ('schema_version', '2')");
-    oldDb.prepare(`INSERT INTO reporters (id, token_hash, identity, group_slug, created_on)
-      VALUES (?, ?, 'invite', 'legacy-team', ?)`).run(reporter, hash(legacyToken), day);
-    oldDb.prepare(`INSERT INTO reviews (id, reporter_id, idem_hash, body_hash, model_id, harness_id, effort, task_type, task_size,
-      finished, checks, first_pass, review_rounds, retries, redone_by_other, merge_state, failure_modes, infra_only,
-      created_on, updated_on) VALUES (?, ?, ?, ?, 'alpha/one-1', 'h-one', 'high', 'fix_bug', 's', 'full', 1, 1,
-      0, 0, 0, 'merged', 0, 0, ?, ?)`).run(review, reporter, hash(`${reporter}:${key}`), bodyHash, day, day);
-    oldDb.prepare("INSERT INTO daily_counters VALUES (?, 'reviews_reporter', ?, 1)").run(day, reporter);
-  } finally { oldDb.close(); }
-  const server = await service(box, { db: path });
-  const persona = configured(box, server.origin.origin);
-  writeFileSync(credentialsPath(persona), JSON.stringify({
-    [server.origin.origin]: { token: legacyToken, reporter_id: reporter },
-  }), { mode: 0o600 });
-  const view = cliOK(await cli(box, ['whoami'], { persona }), ReporterView);
-  assert.deepEqual([view.reporter_id, view.reviews], [upgradedReporter, 1]);
-  httpError(await http(box, server.origin, '/v1/reporters/me', { headers: bearer(legacyToken) }), 'invalid_token');
-  const replay = await http(box, server.origin, '/v1/reviews', {
-    method: 'POST', headers: { ...bearer(token), 'idempotency-key': key },
-    json: { ...FULL, review_id: upgradedReview },
-  });
-  assert.equal(httpValue(replay, 200, SubmitOutput).revision, 1);
-  assert.equal((await postReview(box, server, token, { ...FULL, review_id: upgradedReview })).revision, 2);
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
-    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
-    assert.equal(db.prepare("SELECT n FROM daily_counters WHERE scope = 'reviews_reporter' AND subject = ?")
-      .get(upgradedReporter)?.n, 2);
-  } finally { db.close(); }
-  cliValue(await cli(box, ['token', 'rotate'], { persona }));
-  box.transcript.redactSecret(credentials(persona, server.origin).token);
-  httpError(await http(box, server.origin, '/v1/reporters/me', { headers: bearer(token) }), 'invalid_token');
-  await server.stop();
-}
-
 export async function e13(box: Sandbox): Promise<void> {
-  await upgradePreReleaseStorage(box);
   const expectConfigError = async (args: string[], variable: string, env?: Record<string, string>) => {
     const reply = await cli(box, ['serve', '--port', '0', ...args], { env });
     assert.equal(reply.exit_code, 2);
@@ -250,7 +191,7 @@ export async function e13(box: Sandbox): Promise<void> {
   const readRows = (id: string) => {
     const db = new DatabaseSync(server.db, { readOnly: true });
     try {
-      assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value, '3');
+      assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value, '1');
       assert.equal(db.prepare('PRAGMA journal_mode').get()?.journal_mode, 'wal');
       const row = db.prepare('SELECT revision, model_id FROM reviews WHERE id = ?').get(id);
       assert(row);
@@ -278,5 +219,15 @@ export async function e13(box: Sandbox): Promise<void> {
   cliValue(await admin(box, server.db, 'backup', backupPath));
   if (process.platform !== 'win32') assert.equal(statSync(backupPath).mode & 0o777, 0o600);
   const db = new DatabaseSync(backupPath, { readOnly: true });
-  try { assert.equal(db.prepare('SELECT count(*) AS n FROM reviews').get()?.n, 1); } finally { db.close(); }
+  try {
+    assert.equal(db.prepare('SELECT count(*) AS n FROM reviews').get()?.n, 1);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { db.close(); }
+
+  const unknownVersion = join(box.path, 'unknown-schema.sqlite');
+  copyFileSync(backupPath, unknownVersion);
+  const invalid = new DatabaseSync(unknownVersion);
+  try { invalid.exec("UPDATE meta SET value = '2' WHERE key = 'schema_version'"); }
+  finally { invalid.close(); }
+  cliError(await cli(box, ['serve', '--port', '0', '--db', unknownVersion]), 'internal');
 }

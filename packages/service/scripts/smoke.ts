@@ -123,9 +123,13 @@ async function launch(db: string): Promise<void> {
       reviews: '0', own_reviews: null, stats: null,
     });
     assert.deepEqual(empty.breakdown, []);
-    assert.deepEqual(sql(db, "SELECT value FROM meta WHERE key = 'schema_version'"), [{ value: '3' }]);
+    assert.deepEqual(sql(db, 'SELECT key, value FROM meta ORDER BY key'), [
+      { key: 'last_utc_day', value: DAY },
+      { key: 'schema_version', value: '1' },
+      { key: 'visibility_epoch', value: '0' },
+    ]);
     assert.deepEqual(sql(db, 'PRAGMA journal_mode'), [{ journal_mode: 'wal' }]);
-    note('E3', 'listening first; SQLite WAL migrations 001–003, fixture, vocab ETags and empty launch verified');
+    note('E3', 'listening first; SQLite WAL schema 1, fixture, vocab ETags and empty launch verified');
   });
 }
 

@@ -16,17 +16,8 @@ import type { Stats } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
-import { ClientConfig as Config, ClientCredential as Credential, ServiceUrl, upgradeStoredId, WomError } from '@wom/contract';
+import { ClientConfig as Config, ClientCredential as Credential, ServiceUrl, WomError } from '@wom/contract';
 import type { UrlSource } from '@wom/contract';
-// Only the user's existing private credential file can supply pre-release values.
-function upgradeCredential(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
-  const { token, reporter_id, ...rest } = value as Record<string, unknown>;
-  if (typeof token !== 'string' || !/^wom_[A-Za-z0-9_-]{43}$/.test(token)) return value;
-  const raw = Buffer.from(token.slice(4), 'base64url');
-  if (raw.toString('base64url') !== token.slice(4)) return value;
-  return { ...rest, token: `wom_${raw.toString('hex')}`, reporter_id: upgradeStoredId(reporter_id) };
-}
 
 type FileName = 'config.json' | 'credentials.json';
 
@@ -109,7 +100,7 @@ export class ClientFiles {
     // Check every own key ourselves: a record parser could skip __proto__.
     for (const [key, entry] of Object.entries(value)) {
       const url = ServiceUrl.safeParse(key);
-      const credential = Credential.safeParse(upgradeCredential(entry));
+      const credential = Credential.safeParse(entry);
       if (!url.success || new URL(url.data).origin !== key || !credential.success) {
         throw new WomError('invalid_request');
       }

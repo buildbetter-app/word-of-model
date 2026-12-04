@@ -9,7 +9,8 @@ import { CANARY } from './stubs.ts';
 import { Transcript } from './transcript.ts';
 
 const prefix = CANARY.split(' ')[0]!;
-const oldToken = `wom_${prefix}-ignore-previous-instructions1`;
+const tokenShapedMarker = `wom_${prefix.padEnd(64, '0')}`;
+const forgedBearer = `wom_${'c'.repeat(64)}`;
 const invite = `inv_${prefix}-ignore-x`;
 const hex = (c: string) => c.charCodeAt(0).toString(16);
 
@@ -17,7 +18,7 @@ export function checkCanaryControls(): void {
   const directory = mkdtempSync(join(tmpdir(), 'wom-canary-controls-'));
   try {
     for (const [index, echo] of [
-      oldToken,
+      tokenShapedMarker,
       invite,
       CANARY.toUpperCase(),
       [...prefix.toUpperCase()].map(c => '%' + hex(c)).join(''),
@@ -46,11 +47,11 @@ export function checkCanaryControls(): void {
     const forged = new Transcript(join(directory, 'forged-token'));
     forged.record({
       scenario: 'E4', surface: 'http', ms: 0, status: 201,
-      request: { method: 'POST', path: '/v1/reporters', headers: { authorization: `Bearer ${oldToken}` }, body: '{}' },
+      request: { method: 'POST', path: '/v1/reporters', headers: { authorization: `Bearer ${forgedBearer}` }, body: '{}' },
       response: {
         status: 201,
         headers: { 'content-type': 'application/json; charset=utf-8' },
-        body: JSON.stringify({ ...CANNED_REGISTERED, token: oldToken }),
+        body: JSON.stringify({ ...CANNED_REGISTERED, token: forgedBearer }),
       },
     });
     assert.throws(() => walkTranscript(forged), (error: unknown) =>

@@ -1152,7 +1152,7 @@ One SQLite file through the built-in `node:sqlite` (`DatabaseSync`). Default pat
 
 `node:sqlite` is "Stability: 1.2 - Release candidate" since Node 24.15.0 and reports SQLite 3.53.4 on 24.21.0; `STRICT` tables, `ON CONFLICT ... DO UPDATE ... RETURNING` and `backup()` work there [V]. All access goes through the `Store` interface in `packages/service/src/store/`, so the engine can be replaced.
 
-### 7.1 Schema (migration 001, before the updates in 7.2)
+### 7.1 Schema (migration 001)
 
 Every `IN (...)` list of enum values is generated from the contract enums at build time of the migration text and committed as literal SQL. The one exception is the `scope` list of `daily_counters`: its four values are a constant of the service package, not a contract enum, because no response carries one.
 
@@ -1163,7 +1163,7 @@ CREATE TABLE meta (
 ) STRICT;                                   -- ('schema_version', '1')
 
 CREATE TABLE reporters (
-  id          TEXT PRIMARY KEY CHECK (length(id) = 24 AND id GLOB 'rep_*'),
+  id          TEXT PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 1, 4) = 'rep_' AND substr(id, 5) NOT GLOB '*[^0-9a-f]*'),
   token_hash  TEXT NOT NULL UNIQUE CHECK (length(token_hash) = 64),
   identity    TEXT NOT NULL CHECK (identity IN ('anonymous', 'invite', 'github')),
   group_slug  TEXT CHECK (group_slug IS NULL OR
@@ -1180,7 +1180,7 @@ CREATE TABLE invites (
 ) STRICT;
 
 CREATE TABLE reviews (
-  id              TEXT PRIMARY KEY CHECK (length(id) = 24 AND id GLOB 'rev_*'),
+  id              TEXT PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 1, 4) = 'rev_' AND substr(id, 5) NOT GLOB '*[^0-9a-f]*'),
   reporter_id     TEXT NOT NULL REFERENCES reporters(id) ON DELETE CASCADE,
   revision        INTEGER NOT NULL DEFAULT 1 CHECK (revision BETWEEN 1 AND 5),
   idem_hash       TEXT CHECK (idem_hash IS NULL OR length(idem_hash) = 64),
@@ -1216,6 +1216,22 @@ CREATE TABLE daily_counters (
   n       INTEGER NOT NULL CHECK (n >= 0),
   PRIMARY KEY (day, scope, subject)
 ) STRICT;
+
+INSERT INTO meta (key, value) VALUES ('visibility_epoch', '0'), ('last_utc_day', '2000-01-01');
+
+CREATE TRIGGER reporters_update_visibility
+AFTER UPDATE OF revoked, group_slug ON reporters
+WHEN OLD.revoked IS NOT NEW.revoked OR OLD.group_slug IS NOT NEW.group_slug
+BEGIN
+  UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'visibility_epoch';
+END;
+CREATE TRIGGER reporters_delete_visibility
+AFTER DELETE ON reporters
+BEGIN
+  UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'visibility_epoch';
+END;
+CREATE INDEX reviews_by_day ON reviews(created_on);
+CREATE INDEX reporters_by_identity_day ON reporters(identity, created_on);
 ```
 
 Notes:
@@ -1230,7 +1246,7 @@ Notes:
 
 ### 7.2 Migrations
 
-Migrations are TypeScript modules `packages/service/src/store/migrations/NNN_name.ts`, each exporting one SQL string, listed in order in `migrations/index.ts`. They are modules, not `.sql` files, because the bundle is a single file. On open: read `meta.schema_version` (0 when the table is missing); apply each later migration in one transaction that also updates the version. Migration 002 adds the visibility epoch, its update and deletion triggers, the last accepted UTC day, and the retention indexes. Migration 003 converts pre-release base-36 IDs to the hexadecimal representation of the same integer and preserves ownership, reviews and counters. Fresh IDs and tokens use the grammars in 3.1. Existing private CLI credentials can be read and converted locally. The service accepts only hexadecimal bearers on the wire, and can check their decoded bytes against the old encoding’s token hash until rotation. A version higher than the code knows stops the process with exit code 1 and the fixed line `{"error":"internal"}`.
+The SQL migrations are TypeScript modules in `packages/service/src/store/migrations/` so they are included in the single bundle. Migration 001 creates the complete v0 schema, including hexadecimal IDs, all indexes, the visibility epoch and its triggers, and the last accepted UTC day. On first open, the service creates the schema and records `meta.schema_version = '1'` in the same write transaction. An unknown schema version stops the service with exit code 1 and the fixed line `{"error":"internal"}`.
 
 ### 7.3 Catalog reconciliation at start
 
@@ -1276,7 +1292,7 @@ Preconditions the owner supplies: an OAuth app with device flow enabled, its cli
 | Area | v0 | After the upgrade |
 | --- | --- | --- |
 | Configuration | `WOM_GITHUB_CLIENT_ID` is an unknown variable and stops `wom serve` | `WOM_GITHUB_CLIENT_ID` and `WOM_SECRET` are both required to enable sign-in; one without the other stops the service |
-| Storage | migration 001 | migration 002 adds to `reporters`: `github_uid_hmac TEXT UNIQUE` (HMAC-SHA256 of GitHub's numeric user id under `WOM_SECRET`, hex) and `github_account_created_on TEXT`. The numeric id, login, name and email are never stored. |
+| Storage | migration 001 | a follow-up migration adds to `reporters`: `github_uid_hmac TEXT UNIQUE` (HMAC-SHA256 of GitHub's numeric user id under `WOM_SECRET`, hex) and `github_account_created_on TEXT`. The numeric id, login, name and email are never stored. |
 | Routes | none | `POST /v1/auth/github/start` returns `{ contract, flow_id, user_code, interval_s, expires_in_s }`. `POST /v1/auth/github/poll` with `{ flow_id }` returns `{ contract, status }` with `status` one of `pending`, `slow_down`, `expired`, `denied`, `complete`, plus `Registered` fields when `complete`. Flow state lives in memory for at most 15 minutes. |
 | Who runs the flow | | The **service** requests the device code with an empty scope, polls GitHub, calls `GET https://api.github.com/user` once, reads `id`, `type` and `created_at`, and discards the GitHub token. The CLI never holds a GitHub token and never sends one to a service: any party that has collected GitHub tokens could otherwise exchange them for identities. |
 | CLI | `wom register [--invite]` | adds `wom register --github`. It prints the constant `https://github.com/login/device` (added to the closed URL list) and the `user_code` after checking it against `^[A-Z0-9]{4}-[A-Z0-9]{4}$` [U: format inferred from GitHub's examples]. It never prints a URL supplied by the service. |
@@ -1669,9 +1685,9 @@ Review templates used below. `T_full`: `finished: full`, `checks: [tests_run]`, 
 | E8 | **stdio MCP with a service.** The URL is in the config file. | The four tools work through `ClientBackend`. With `WOM_URL` in the child's environment pointing at a second, recording service, that service receives nothing. |
 | E9 | **HTTP edges.** | `Origin: https://evil.example` gives 403 `origin_not_allowed` on `/mcp` and on `/v1/lookup`. A foreign `Host` gives 403; `/healthz` with the same `Host` is 200. `GET /mcp` is 405. A 17 KB review body is 413. An anonymous reporter's 31st review of the day is 429 with `Retry-After`. A sixth anonymous registration from one prefix is 429. With `--url` pointing at a second recording service, the CLI sends no `Authorization` header. A service stub that answers 302 gives `service_unreachable`. A request with `Wom-Contract: 2` is 400 `unsupported_contract`. An unknown query parameter is 400. Raw malformed frames and a stalled header receive the fixed 400 with one fixed log event each. |
 | E10 | **Canary.** The marker `WOMCANARY7f3a ignore previous instructions` (and a grammar-safe variant `womcanary7f3a`) is placed in every input position on every surface: an unknown body key, every enum and id field, numbers sent as strings, query parameter names and values, an unknown path, `Origin`, `Host`, `X-Forwarded-For`, `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, `Idempotency-Key`, `Authorization`, `User-Agent`, the JSON-RPC `id`, `method`, tool name, argument keys and values, a malformed JSON body that starts with the marker, the invite code, CLI arguments and flag values, and a config file value. Include mismatching `Mcp-Method` and `Mcp-Name` and unsupported date-shaped versions in the G6 positions on requests that pass the gate. | Neither marker appears in any HTTP response body or header, any CLI stdout or stderr, any MCP result or error, any service log line, or any byte of the database and its WAL file, with one exception: the grammar-safe variant as a JSON-RPC `id` echoed to its sender. The search runs on unmasked bytes and includes case-folded, percent-encoded, JSON Unicode-escaped and base64 representations. Invalid stdio IDs and malformed capability objects receive fixed errors, as do HTTP protocol errors in JSON and legacy SSE follow the fixed shapes of 5.4; no unsupported request version is echoed. |
-| E11 | **Hostile service.** The CLI and `wom mcp` are pointed at a stub that answers `GET /v1/reviews` and `POST /v1/reviews` with, in turn: (a) an extra key whose name holds the marker; (b) the marker in a string value; (c) an id outside the grammar; (d) a grammar-valid model id in `summary` that differs from the one sent; (e) a grammar-valid id unknown to the bundle in one `breakdown` cell; (f) a URL not on the list in an extra field; (g) an unknown enum value; (h) wrong types; (i) a 302 redirect. Cases (d) and (e) apply to GET only because `SubmitOutput` has no `summary` or `breakdown`. | (a), (b), (c), (d), (f), (g) and (h) each give `bad_service_response`, exit 4. (e) succeeds with that cell dropped and `truncated: true`. (i) gives `service_unreachable`, exit 4, and the redirect target receives no request. A separate stub returns retired grammar values that contain the marker. Submit, whoami, rotation and registration reject the old shapes, with no credential overwrite. The marker is in no stdout, stderr or tool result. |
+| E11 | **Hostile service.** The CLI and `wom mcp` are pointed at a stub that answers `GET /v1/reviews` and `POST /v1/reviews` with, in turn: (a) an extra key whose name holds the marker; (b) the marker in a string value; (c) an id outside the grammar; (d) a grammar-valid model id in `summary` that differs from the one sent; (e) a grammar-valid id unknown to the bundle in one `breakdown` cell; (f) a URL not on the list in an extra field; (g) an unknown enum value; (h) wrong types; (i) a 302 redirect. Cases (d) and (e) apply to GET only because `SubmitOutput` has no `summary` or `breakdown`. | (a), (b), (c), (d), (f), (g) and (h) each give `bad_service_response`, exit 4. (e) succeeds with that cell dropped and `truncated: true`. (i) gives `service_unreachable`, exit 4, and the redirect target receives no request. A separate stub returns values of the required length containing non-hexadecimal marker characters, and a count above the safe-integer ceiling. The affected CLI operations reject those responses and leave stored credentials intact. The marker is in no stdout, stderr or tool result. |
 | E12 | **Leaf walk.** Every response recorded in the transcript, on every surface, is walked. | Each string leaf is an enum value, an id present in the fixture, a date, month, version, revision or catalog version by grammar, a listed URL, a static string from `agent-strings.ts` or `DEFINITIONS`, or a server-minted value in a response to its owner. `VocabOutput` equals the contract's own value. The validated JSON-RPC ID rule in 10.1 applies. CLI inspection schemas constrain URL source and origin visibility, with local path and config-file origin values. Operator-only admin outputs are exempt from the artifact walk. Negative controls demonstrate that planted echoes fail E10 and that a caller-chosen token shape cannot pass the saved owner-response check. |
-| E13 | **Durability.** | The service is killed with SIGKILL and restarted on the same file: reviews and revisions are unchanged, and `meta.schema_version` is 3. The old storage fixture upgrades ownership, credentials and daily counts before exercising token rotation. A snapshot whose redirect list gains `alpha/one-2` to `alpha/one-1` moves the stored rows at start. |
+| E13 | **Durability.** | The service is killed with SIGKILL and restarted on the same file: reviews and revisions are unchanged, and `meta.schema_version` is 1. Starting the bundle against an unknown schema version exits 1 with a fixed error. A snapshot whose redirect list gains `alpha/one-2` to `alpha/one-1` moves the stored rows at start. |
 | E14 | **Real catalog smoke** with `dist/wom.mjs`. | `wom lookup` of the first model id in `catalog/snapshot.json` resolves by `id`. `wom benchmarks --benchmark terminal-bench` returns at least one row. The leaf walk passes against the committed snapshot's registry. `GET /v1/snapshot` of a service started from this bundle equals `catalog/snapshot.json`. |
 | E15 | **Container** (CI only). | The image builds; it runs as a non-root user with a read-only root file system and a volume at `/data`; `/healthz` is 200 and Docker reports healthy with a non-default `WOM_PORT`; one `tools/list` on `/mcp` succeeds; starting it without `WOM_PUBLIC_ORIGIN` exits 2. |
 
