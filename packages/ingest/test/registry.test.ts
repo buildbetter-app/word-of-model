@@ -100,3 +100,17 @@ test('R9 — schema and field-aware registry guard reject text and unapproved id
   assert.throws(() => checkSnapshotRegistry({ ...prior(), models: [{ ...prior().models[0], display_name: MARKER }] }, registry),
     { code: 'snapshot_schema' });
 });
+
+test('R10 — reject wrong alias owner, wrong redirect target, and an unverified harness', () => {
+  const input = { ...registryInput(), benchmarks: prior().benchmarks };
+  const registry = validateRegistry(input);
+  const alias = prior();
+  alias.models[1]!.aliases = alias.models[0]!.aliases;
+  alias.models[0]!.aliases = [];
+  assert.throws(() => checkSnapshotRegistry(alias, registry), { code: 'snapshot_registry' });
+  const redirect = prior();
+  redirect.redirects[0]!.to = 'alpha/one-1';
+  assert.throws(() => checkSnapshotRegistry(redirect, registry), { code: 'snapshot_registry' });
+  input.harnesses.find(({ id }) => id === 'h-one')!.verified_on = null;
+  assert.throws(() => checkSnapshotRegistry(prior(), validateRegistry(input)), { code: 'snapshot_registry' });
+});

@@ -64,7 +64,9 @@ function providerListings(feed: unknown, registry: Registry, audit: Audit): Map<
 }
 
 function factsListing(listings: readonly Listing[], id: ModelId, slug: string): Listing | undefined {
-  return listings.find(row => row.key === slug) ?? listings.find(row => row.canonical === id);
+  const lab = id.split('/')[0];
+  return listings.find(row => row.key === slug && (row.canonical === null || row.canonical.split('/')[0] === lab))
+    ?? listings.find(row => row.canonical === id);
 }
 
 function isChat(listing: Listing): boolean {

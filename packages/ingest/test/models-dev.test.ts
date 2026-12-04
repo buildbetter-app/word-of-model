@@ -173,3 +173,12 @@ test('M16 — factor > 2 and status transitions request acknowledgement', () => 
   ]);
   assert.deepEqual(proposeModels(raw, registry()).candidates, []);
 });
+
+test('M17 — cross-lab canonical listing cannot overwrite first-party facts', () => {
+  const source = feed();
+  Object.assign(source.alpha.models['one-1']!, { canonical_model_id: 'beta/two-1' });
+  const baseline = prior().models[0]!;
+  const facts = collectModelFacts(source, validateRegistry(registryInput()), prior()).models[0]!;
+  assert.equal(facts.status, 'withdrawn');
+  assert.equal(facts.context_tokens, baseline.context_tokens);
+});

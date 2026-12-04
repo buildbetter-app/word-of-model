@@ -111,6 +111,25 @@ export async function e14(box: Sandbox): Promise<void> {
   const lookup = cliOK(await cli(box, ['lookup', first.id]), LookupOutput);
   assert.equal(lookup.status, 'resolved');
   assert.deepEqual(hits(lookup), [[first.id, 'id']]);
+  for (const [alias, dated] of [
+    ['anthropic/claude-haiku-4-5', 'anthropic/claude-haiku-4-5-20251001'],
+    ['anthropic/claude-opus-4-5', 'anthropic/claude-opus-4-5-20251101'],
+    ['openai/gpt-4o', 'openai/gpt-4o-2024-08-06'],
+  ]) assert.deepEqual(hits(cliOK(await cli(box, ['lookup', alias!]), LookupOutput)), [[dated, 'alias']]);
+  for (const version of ['1.2', '1.3']) {
+    const id = `meta/muse-spark-${version}-contributor`;
+    const result = cliOK(await cli(box, ['lookup', id]), LookupOutput);
+    assert.deepEqual(hits(result), [[id, 'id']]);
+    const match = result.matches[0];
+    assert(match?.kind === 'model');
+    assert.equal(match.model.usd_per_mtok.input, 0.1);
+    assert.equal(match.model.usd_per_mtok.output, 0.2);
+    if (version === '1.3') assert(!match.model.efforts.includes('max'));
+    assert.equal(match.benchmark_results, 0);
+  }
+  for (const id of ['factory-droid', 'goose', 'kimi-code', 'qwen-code']) {
+    assert.deepEqual(hits(cliOK(await cli(box, ['lookup', id, '--kind', 'harness']), LookupOutput)), [[id, 'id']]);
+  }
   const benchmarks = cliOK(await cli(box, ['benchmarks', '--benchmark', 'terminal-bench']), BenchmarksOutput);
   assert(benchmarks.results.length > 0);
   assert(benchmarks.results.every((row) => row.benchmark === 'terminal-bench'));

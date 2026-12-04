@@ -11,6 +11,7 @@ Each numbered line is one isolated test. A line with several inputs exercises th
 | M3 | Missing facts listing: preserve known facts and mark withdrawn; if no committed facts exist, abort. |
 | M4 | Explicit non-chat type: treat as a missing listing. |
 | M5 | Multiple facts listings in either feed order: exact slug beats canonical fallback, and the first fallback key wins. |
+| M17 | An exact-key listing explicitly hosted for another lab cannot supply facts. Same-lab canonical fallback still works. |
 | M6 | Mixed-case canonical id: match after lower-casing. |
 | M7 | Valid partial dates survive; an unsupported or impossible date becomes null and is counted. |
 | M8 | Missing cost or invalid numeric value becomes null, extra fields are dropped, valid prices round to six significant digits. |
@@ -54,3 +55,4 @@ Each numbered line is one isolated test. A line with several inputs exercises th
 | R7 | Benchmark ids are unique, URLs are listed, and availability agrees with reason/source nullability. |
 | R8 | Source-alias keys obey the upstream grammar, reject special keys, and target canonical registry models. |
 | R9 | A legal-looking id outside the registry, or any extra text field, must fail the snapshot guard. The guard does not mistake a legal URL or date-shaped model id for registry membership. |
+| R10 | Reject a published alias or redirect attached to the wrong owner, and any unverified published harness. |

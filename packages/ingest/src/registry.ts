@@ -157,9 +157,22 @@ export function checkSnapshotRegistry(input: unknown, registry: Registry): Snaps
   };
   // Do not let a date-, version- or enum-shaped id pass by the leaf test alone.
   mustBelong(snapshot.labs.map(row => row.id), labs);
-  for (const row of snapshot.models) mustBelong([row.id, ...row.aliases], models);
-  for (const row of snapshot.redirects) mustBelong([row.from, row.to], models);
-  for (const row of snapshot.harnesses) mustBelong([row.id, ...row.aliases], harnesses);
+  const approvedModels = new Map(registry.models.map(row => [row.id, new Set(row.aliases)]));
+  const approvedRedirects = new Map(registry.redirects.map(row => [row.from, row.to]));
+  const approvedHarnesses = new Map(publishedHarnesses(registry).map(row => [row.id, new Set(row.aliases)]));
+  for (const row of snapshot.models) {
+    const aliases = approvedModels.get(row.id);
+    if (aliases === undefined) fail('snapshot_registry');
+    mustBelong(row.aliases, aliases);
+  }
+  for (const row of snapshot.redirects) {
+    if (approvedRedirects.get(row.from) !== row.to) fail('snapshot_registry');
+  }
+  for (const row of snapshot.harnesses) {
+    const aliases = approvedHarnesses.get(row.id);
+    if (aliases === undefined) fail('snapshot_registry');
+    mustBelong(row.aliases, aliases);
+  }
   mustBelong(snapshot.benchmarks.map(row => row.id), benchmarks);
 
   const pending: unknown[] = [snapshot];

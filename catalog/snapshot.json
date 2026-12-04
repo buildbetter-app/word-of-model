@@ -1,33 +1,33 @@
 {
   "schema_version": 1,
-  "catalog_version": "2026-12-03.1",
+  "catalog_version": "2026-12-04.1",
   "sources": [
     {
       "id": "models-dev",
       "url": "https://github.com/anomalyco/models.dev",
       "licence": "MIT",
-      "retrieved_on": "2026-12-03",
+      "retrieved_on": "2026-12-04",
       "revision": "d60541b419af42e8315ecebd97293f3ce056d8193f2142a376e0abc1bac5fd51",
-      "records_used": 181,
-      "records_skipped": 65
+      "records_used": 180,
+      "records_skipped": 66
     },
     {
       "id": "registry",
       "url": "https://github.com/buildbetter-app/word-of-model",
       "licence": "MIT",
-      "retrieved_on": "2026-12-03",
-      "revision": "fbff13002ac70d16206c28a0b7cea489d355a072cb40a851648e2803e5b0e84a",
-      "records_used": 214,
+      "retrieved_on": "2026-12-04",
+      "revision": "62d81b35a8ddc2735c38653eb85cb2c9d0f75509784e70a4dc810ed69166c299",
+      "records_used": 217,
       "records_skipped": 1
     },
     {
       "id": "terminal-bench",
       "url": "https://github.com/harbor-framework/terminal-bench",
       "licence": "Apache-2.0",
-      "retrieved_on": "2026-12-03",
-      "revision": "39f943ee69a0493c37936250d847f92b0883ec2f",
+      "retrieved_on": "2026-12-04",
+      "revision": "b96400ff726b52456e01faff34bede711924d41f",
       "records_used": 58,
-      "records_skipped": 18
+      "records_skipped": 19
     }
   ],
   "labs": [
@@ -1030,35 +1030,11 @@
       "source": "models-dev"
     },
     {
-      "id": "anthropic/claude-haiku-4-5",
-      "lab": "anthropic",
-      "aliases": [],
-      "status": "active",
-      "release_date": "2025-10-15",
-      "knowledge_cutoff": "2025-02-28",
-      "context_tokens": 200000,
-      "max_output_tokens": 64000,
-      "input_modalities": [
-        "text",
-        "image",
-        "pdf"
-      ],
-      "reasoning": true,
-      "efforts": [],
-      "tool_call": true,
-      "open_weights": false,
-      "usd_per_mtok": {
-        "input": 1,
-        "output": 5,
-        "cache_read": 0.1,
-        "cache_write": 1.25
-      },
-      "source": "models-dev"
-    },
-    {
       "id": "anthropic/claude-haiku-4-5-20251001",
       "lab": "anthropic",
-      "aliases": [],
+      "aliases": [
+        "anthropic/claude-haiku-4-5"
+      ],
       "status": "active",
       "release_date": "2025-10-15",
       "knowledge_cutoff": "2025-02-28",
@@ -1114,39 +1090,11 @@
       "source": "models-dev"
     },
     {
-      "id": "anthropic/claude-opus-4-5",
-      "lab": "anthropic",
-      "aliases": [],
-      "status": "deprecated",
-      "release_date": "2025-11-24",
-      "knowledge_cutoff": "2025-05",
-      "context_tokens": 200000,
-      "max_output_tokens": 64000,
-      "input_modalities": [
-        "text",
-        "image",
-        "pdf"
-      ],
-      "reasoning": true,
-      "efforts": [
-        "low",
-        "medium",
-        "high"
-      ],
-      "tool_call": true,
-      "open_weights": false,
-      "usd_per_mtok": {
-        "input": 5,
-        "output": 25,
-        "cache_read": 0.5,
-        "cache_write": 6.25
-      },
-      "source": "models-dev"
-    },
-    {
       "id": "anthropic/claude-opus-4-5-20251101",
       "lab": "anthropic",
-      "aliases": [],
+      "aliases": [
+        "anthropic/claude-opus-4-5"
+      ],
       "status": "deprecated",
       "release_date": "2025-11-24",
       "knowledge_cutoff": "2025-05",
@@ -2533,9 +2481,7 @@
     {
       "id": "meta/muse-spark-1.2",
       "lab": "meta",
-      "aliases": [
-        "meta/muse-spark-1.2-contributor"
-      ],
+      "aliases": [],
       "status": "active",
       "release_date": "2026-08-05",
       "knowledge_cutoff": null,
@@ -2567,11 +2513,43 @@
       "source": "models-dev"
     },
     {
+      "id": "meta/muse-spark-1.2-contributor",
+      "lab": "meta",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-08-05",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.2,
+        "cache_read": 0.002,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
       "id": "meta/muse-spark-1.3",
       "lab": "meta",
-      "aliases": [
-        "meta/muse-spark-1.3-contributor"
-      ],
+      "aliases": [],
       "status": "active",
       "release_date": "2026-09-02",
       "knowledge_cutoff": null,
@@ -2599,6 +2577,40 @@
         "input": 1.25,
         "output": 4.25,
         "cache_read": 0.15,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "meta/muse-spark-1.3-contributor",
+      "lab": "meta",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.2,
+        "cache_read": 0.002,
         "cache_write": null
       },
       "source": "models-dev"
@@ -3341,35 +3353,11 @@
       "source": "models-dev"
     },
     {
-      "id": "openai/gpt-4o",
-      "lab": "openai",
-      "aliases": [],
-      "status": "deprecated",
-      "release_date": "2024-05-13",
-      "knowledge_cutoff": "2023-09",
-      "context_tokens": 128000,
-      "max_output_tokens": 16384,
-      "input_modalities": [
-        "text",
-        "image",
-        "pdf"
-      ],
-      "reasoning": false,
-      "efforts": [],
-      "tool_call": true,
-      "open_weights": false,
-      "usd_per_mtok": {
-        "input": 2.5,
-        "output": 10,
-        "cache_read": 1.25,
-        "cache_write": null
-      },
-      "source": "models-dev"
-    },
-    {
       "id": "openai/gpt-4o-2024-08-06",
       "lab": "openai",
-      "aliases": [],
+      "aliases": [
+        "openai/gpt-4o"
+      ],
       "status": "deprecated",
       "release_date": "2024-08-06",
       "knowledge_cutoff": "2023-09",
@@ -5255,6 +5243,13 @@
       "source": "registry"
     },
     {
+      "id": "factory-droid",
+      "aliases": [],
+      "vendor": null,
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
       "id": "gemini-cli",
       "aliases": [],
       "vendor": "google",
@@ -5262,9 +5257,23 @@
       "source": "registry"
     },
     {
+      "id": "goose",
+      "aliases": [],
+      "vendor": null,
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
       "id": "grok-build",
       "aliases": [],
       "vendor": "xai",
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "kimi-code",
+      "aliases": [],
+      "vendor": "moonshotai",
       "kind": "cli",
       "source": "registry"
     },
@@ -5294,6 +5303,13 @@
       "aliases": [],
       "vendor": null,
       "kind": "pseudo",
+      "source": "registry"
+    },
+    {
+      "id": "qwen-code",
+      "aliases": [],
+      "vendor": "alibaba",
+      "kind": "cli",
       "source": "registry"
     }
   ],

@@ -7,10 +7,14 @@
   { "id": "copilot-cli", "aliases": [], "vendor": null, "kind": "cli", "verified_on": "2026-12-03" },
   { "id": "cursor", "aliases": [], "vendor": null, "kind": "ide", "verified_on": null },
   { "id": "direct-api", "aliases": [], "vendor": null, "kind": "pseudo", "verified_on": "2026-12-03" },
+  { "id": "factory-droid", "aliases": [], "vendor": null, "kind": "cli", "verified_on": "2026-12-03" },
   { "id": "gemini-cli", "aliases": [], "vendor": "google", "kind": "cli", "verified_on": "2026-12-03" },
+  { "id": "goose", "aliases": [], "vendor": null, "kind": "cli", "verified_on": "2026-12-03" },
   { "id": "grok-build", "aliases": [], "vendor": "xai", "kind": "cli", "verified_on": "2026-12-03" },
+  { "id": "kimi-code", "aliases": [], "vendor": "moonshotai", "kind": "cli", "verified_on": "2026-12-03" },
   { "id": "mini-swe-agent", "aliases": [], "vendor": null, "kind": "benchmark_scaffold", "verified_on": "2026-12-03" },
   { "id": "muse-code", "aliases": [], "vendor": "meta", "kind": "cli", "verified_on": "2026-12-03" },
   { "id": "opencode", "aliases": [], "vendor": null, "kind": "cli", "verified_on": "2026-12-03" },
-  { "id": "other", "aliases": [], "vendor": null, "kind": "pseudo", "verified_on": "2026-12-03" }
+  { "id": "other", "aliases": [], "vendor": null, "kind": "pseudo", "verified_on": "2026-12-03" },
+  { "id": "qwen-code", "aliases": [], "vendor": "alibaba", "kind": "cli", "verified_on": "2026-12-03" }
 ]
