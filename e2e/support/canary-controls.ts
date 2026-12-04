@@ -9,6 +9,8 @@ import { CANARY } from './stubs.ts';
 import { Transcript } from './transcript.ts';
 
 const prefix = CANARY.split(' ')[0]!;
+const payload = CANARY.slice(prefix.length + 1);
+const wide = (text: string) => text.replace(/[!-~]/g, letter => String.fromCharCode(letter.charCodeAt(0) + 0xFEE0));
 const tokenShapedMarker = `wom_${prefix.padEnd(64, '0')}`;
 const forgedBearer = `wom_${'c'.repeat(64)}`;
 const invite = `inv_${prefix}-ignore-x`;
@@ -21,6 +23,9 @@ export function checkCanaryControls(): void {
       tokenShapedMarker,
       invite,
       CANARY.toUpperCase(),
+      payload,
+      prefix.slice(0, 3) + '\u200b' + prefix.slice(3),
+      wide(prefix),
       [...prefix.toUpperCase()].map(c => '%' + hex(c)).join(''),
       [...prefix].map(c => '\\u00' + hex(c)).join(''),
       Buffer.from('bearer ' + prefix.toUpperCase()).toString('base64'),
@@ -43,6 +48,19 @@ export function checkCanaryControls(): void {
     });
     masked.serviceLog(`Invite echo: ${invite}`, '');
     assert.throws(() => assertCanaries(masked, 'E10'), /Canary reached service log/);
+
+    for (const [name, stdout, stderr, code] of [
+      ['stdout', JSON.stringify([{ group: payload, uses_left: 1, created_on: '2026-01-01' }]), '', 0],
+      ['stderr', '', JSON.stringify({ error: 'invalid_request', note: payload }), 2],
+    ] as const) {
+      const admin = new Transcript(join(directory, 'admin-' + name));
+      admin.record({
+        scenario: 'E4', surface: 'admin', ms: 0, exit_code: code,
+        request: { argv: ['admin', 'invite', 'list'] },
+        response: { stdout, stderr, exit_code: code, signal: null },
+      });
+      assert.throws(() => walkTranscript(admin), /Leaf walk failed/);
+    }
 
     const forged = new Transcript(join(directory, 'forged-token'));
     forged.record({

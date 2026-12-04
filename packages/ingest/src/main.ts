@@ -1,12 +1,13 @@
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseSnapshot } from '@wom/catalog';
 import { ErrorBody, IsoDate, parseOutput } from '@wom/contract';
 import type { Snapshot } from '@wom/contract';
 import { readSubmissions } from './archive.ts';
 import { collectModelFacts, decodeModelFeed, proposeModels } from './models-dev.ts';
 import { REGISTRY_FILES, checkAppendOnly, checkSnapshotRegistry, extendsRegistry, validateRegistry, type Registry } from './registry.ts';
+import { writeLocalReport, writePublication } from './publication.ts';
 import { makeReport } from './report.ts';
 import { assembleSnapshot, nextVersion, substantiveChange } from './snapshot.ts';
 import { ARCHIVE_MAX_BYTES, MODELS_DEV_URL, MODELS_MAX_BYTES, download, readTerminalRevision, resolveTerminalRevision, runCommand } from './sources.ts';
@@ -62,19 +63,6 @@ function checkCommitted(root: string, bytes: Buffer, input: unknown, current: Re
   }
 }
 
-function writeAtomic(path: string, contents: string, mode = 0o644): void {
-  const parent = dirname(path);
-  mkdirSync(parent, { recursive: true });
-  const directory = mkdtempSync(join(parent, '.staged-'));
-  try {
-    const temporary = join(directory, 'output');
-    writeFileSync(temporary, contents, { mode, flag: 'wx' });
-    renameSync(temporary, path);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
 function readLocal(path: string, cap: number, code: IngestCode): Buffer {
   const stat = lstatSync(path);
   if (!stat.isFile() || stat.size > cap) fail(code);
@@ -115,7 +103,7 @@ export async function run(args: string[], root = process.cwd()): Promise<unknown
     const feed = decodeModelFeed(modelBytes);
     const proposals = proposeModels(feed, registry);
     if (command === 'propose') {
-      writeAtomic(join(cache, 'proposals.json'), jsonText(proposals.candidates));
+      writeLocalReport(cache, 'proposals', jsonText(proposals.candidates));
       return { new_candidates: proposals.candidates.length };
     }
 
@@ -156,11 +144,11 @@ export async function run(args: string[], root = process.cwd()): Promise<unknown
         const code = (error as NodeJS.ErrnoException).code;
         if (code !== 'EEXIST' && code !== 'ENOTEMPTY') throw error;
       }
-      writeAtomic(join(cache, 'refresh-summary.md'), publication.summary);
-      writeAtomic(join(cache, 'refresh-public-report.json'), publication.publicReport);
-      writeAtomic(join(cache, 'candidate-summary.json'), publication.candidateSummary);
-      if (process.env.GITHUB_ACTIONS !== 'true') writeAtomic(join(cache, 'refresh-report.json'), publication.report, 0o600);
-      if (changed) writeAtomic(snapshotPath, jsonText(snapshot));
+      writeLocalReport(cache, 'summary', publication.summary);
+      writePublication(root, 'report', publication.publicReport);
+      writePublication(root, 'candidates', publication.candidateSummary);
+      if (process.env.GITHUB_ACTIONS !== 'true') writeLocalReport(cache, 'diagnostics', publication.report);
+      if (changed) writePublication(root, 'snapshot', snapshot);
       return { changed, new_candidates: publication.newCandidates, catalog_version: snapshot.catalog_version,
         models: snapshot.models.length, results: snapshot.results.length };
     } finally {

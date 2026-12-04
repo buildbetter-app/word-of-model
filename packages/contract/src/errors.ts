@@ -45,11 +45,13 @@ export class WomError extends Error {
 
   /** The body every surface sends or prints for this error. */
   toBody(): ErrorBody {
-    return parseOutput(ErrorBody, {
+    const result = ErrorBody.safeParse({
       error: this.code,
       ...(this.fields === undefined ? {} : { fields: this.fields }),
       ...(this.retryAfterS === undefined ? {} : { retry_after_s: this.retryAfterS }),
     });
+    if (result.success) return result.data;
+    throw new WomError('internal');
   }
 
   /** Rebuilds the error from a body that has already passed `ErrorBody`. */
@@ -185,15 +187,4 @@ export function parseInput<S extends z.ZodType>(schema: S, value: unknown): z.ou
   const result = schema.safeParse(value);
   if (result.success) return result.data;
   throw new WomError('invalid_request', { fields: fieldsFromIssues(result.error.issues, fieldNamesOf(schema)) });
-}
-
-/**
- * Strict-parses an outgoing object with its contract schema: the egress check
- * that `respond()` builds on (sections 5.3 and 10.3). On failure it throws
- * `WomError('internal')`.
- */
-export function parseOutput<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
-  const result = schema.safeParse(value);
-  if (result.success) return result.data;
-  throw new WomError('internal');
 }

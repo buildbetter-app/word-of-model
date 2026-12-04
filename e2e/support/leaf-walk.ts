@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  BenchmarksOutput, CatalogVersion, CliConfigView, CliStatus, DEFINITIONS, ENUMS, ErrorBody, EXIT_CODE, Health, IsoDate,
+  BenchmarksOutput, CatalogVersion, CliConfigView, CliDone, CliRegistered, CliStatus, CliTokenRotated, DEFINITIONS, ENUMS, ErrorBody, EXIT_CODE, Health, InviteCode, InviteCreated, InviteList, IsoDate,
   JSONRPC_GATE_MESSAGES, JSONRPC_UNSUPPORTED_PROTOCOL_VERSION, LookupOutput, Month, OPERATION_SCHEMAS, PartialDate, ReporterDeleted,
-  ReporterId, ReporterView, Registered, ReviewId, ReviewsOutput, Revision, SERVICE_NAME, SERVER_INSTRUCTIONS,
+  ReporterId, ReporterList, ReporterView, Registered, ReviewId, ReviewsOutput, Revision, SERVICE_NAME, SERVER_INSTRUCTIONS,
   ServiceUrl, Snapshot, StatusOutput, SubmitOutput, TOOLS, TokenRotated, URLS, Version, VOCAB, VocabOutput, REVIEWS_RESPONSE_MAX_BYTES,
 } from '@wom/contract';
 import { CANNED_REGISTERED, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
-import type { z } from 'zod';
+import type { ZodType } from '@wom/contract';
 import { maybeJson, maybeObject } from './canary.ts';
 import { assertToolList, object, parseMcpWire, toolOutput } from './mcp.ts';
 import { ROOT } from './transcript.ts';
@@ -21,7 +21,7 @@ const modernVersions = JSONRPC_UNSUPPORTED_PROTOCOL_VERSION.data.supported;
 const maskedToken = 'wom_***';
 
 type Registry = ReadonlySet<string>;
-type Schema<T> = z.ZodType<T>;
+type Schema<T> = ZodType<T>;
 
 function keys(value: Record<string, unknown>, required: string[], optional: string[] = []): void {
   assert(required.every((key) => Object.hasOwn(value, key)), 'Missing required response key');
@@ -185,7 +185,7 @@ function rpc(rpc: Record<string, unknown>, request: Record<string, unknown> | un
   assert.equal(rpc.jsonrpc, '2.0');
   if (rpc.id !== null) {
     assert.equal(rpc.id, request?.id, 'A JSON-RPC id goes only back to its sender');
-    assert(Number.isInteger(rpc.id) || (typeof rpc.id === 'string' && /^[A-Za-z0-9._:-]{1,64}$/.test(rpc.id)));
+    assert(Number.isSafeInteger(rpc.id) || (typeof rpc.id === 'string' && /^[A-Za-z0-9._:-]{1,64}$/.test(rpc.id)));
   }
   if (Object.hasOwn(rpc, 'result')) {
     keys(rpc, ['jsonrpc', 'id', 'result']);
@@ -199,7 +199,7 @@ function rpc(rpc: Record<string, unknown>, request: Record<string, unknown> | un
   const error = object(rpc.error);
   keys(error, ['code', 'message'], ['data']);
   if (step.surface === 'mcp_stdio' && request && typeof request.method === 'string' && Object.hasOwn(request, 'id') &&
-      !Number.isInteger(request.id) && !(typeof request.id === 'string' && /^[A-Za-z0-9._:-]{1,64}$/.test(request.id))) {
+      !Number.isSafeInteger(request.id) && !(typeof request.id === 'string' && /^[A-Za-z0-9._:-]{1,64}$/.test(request.id))) {
     assert.equal(rpc.id, null);
     assert.deepEqual(error, { code: -32600, message: JSONRPC_GATE_MESSAGES.invalid_request });
     return;
@@ -271,7 +271,6 @@ function rest(step: Extract<SavedStep, { surface: 'http' | 'mcp_http' }>, ids: R
 }
 
 function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Registry): void {
-  if (step.surface === 'admin') return; // Named exemption in E12: operator-only output.
   const { stdout, stderr, exit_code } = step.response;
   if (stderr) {
     assert.equal(stdout, '');
@@ -289,9 +288,28 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
   }
   const argv = step.request.argv[0] === '--url' ? step.request.argv.slice(2) : step.request.argv;
   const raw = JSON.parse(stdout) as unknown;
-  const view = () => object(raw);
-  const contract = () => assert.equal(view().contract, 1);
   switch (argv[0]) {
+    case 'admin': {
+      assert.equal(step.surface, 'admin');
+      const args = argv[1] === '--db' ? argv.slice(3) : argv.slice(1);
+      switch (args.slice(0, 2).join(' ')) {
+        case 'invite create': {
+          const value = object(raw);
+          assert.equal(value.invite_code, 'inv_***');
+          // The harness registers minted invite codes for exact-value masking.
+          InviteCreated.parse({ ...value, invite_code: InviteCode.parse('inv_' + 'a'.repeat(22)) });
+          break;
+        }
+        case 'invite list': InviteList.parse(raw); break;
+        case 'reporter list': ReporterList.parse(raw); break;
+        case 'reporter revoke':
+        case 'reporter set-group': data(CliDone, raw, ids); break;
+        default:
+          assert.equal(args[0], 'backup');
+          data(CliDone, raw, ids);
+      }
+      break;
+    }
     case 'lookup': {
       const lookup = data(LookupOutput, raw, ids);
       assert.equal(exit_code, lookup.status === 'not_found' ? 6 : 0);
@@ -303,23 +321,10 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
     case 'whoami': data(ReporterView, raw, ids, ['reporter_id']); break;
     case 'reporter': data(ReporterDeleted, raw, ids); break;
     case 'vocab': vocab(raw); break;
-    case 'register': {
-      const value = view();
-      keys(value, ['contract', 'reporter_id', 'identity', 'stratum']);
-      assert(Registered.safeParse({ ...value, token: CANNED_REGISTERED.token }).success);
-      break;
-    }
-    case 'token':
-      keys(view(), ['contract', 'reporter_id']);
-      contract();
-      assert(ReporterId.safeParse(view().reporter_id).success);
-      break;
+    case 'register': data(CliRegistered, raw, ids, ['reporter_id']); break;
+    case 'token': data(CliTokenRotated, raw, ids, ['reporter_id']); break;
     case 'status': {
-      const value = view();
-      assert(typeof value.config_path === 'string');
-      // The path is local; artifact redaction substitutes its private root.
-      const config_path = value.config_path.replace(/^<(?:home|temp|worktree|E[0-9]+-tmp|harness-tmp)>/, '/synthetic');
-      const status = CliStatus.parse({ ...value, config_path });
+      const status = CliStatus.parse(raw);
       if (status.service !== null) data(StatusOutput, status.service, ids);
       break;
     }

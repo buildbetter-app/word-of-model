@@ -8,7 +8,7 @@ import {
   ErrorBody, INPUT_JSON_SCHEMAS, SERVICE_NAME, SERVER_INSTRUCTIONS, TOOLS, TOOLS_LIST_MAX_BYTES, Version,
 } from '@wom/contract';
 import type { ErrorCode } from '@wom/contract';
-import type { z } from 'zod';
+import type { ZodType } from '@wom/contract';
 import { bearer, http } from './http.ts';
 import { Child, childEnv, elapsed, WAIT_MS } from './process.ts';
 import type { Env, Persona, Sandbox } from './process.ts';
@@ -194,7 +194,7 @@ export function assertServerInfo(client: Client): void {
   Version.parse(info?.version);
 }
 
-export function toolOutput<T>(result: unknown, schema: z.ZodType<T>, error?: ErrorCode): T {
+export function toolOutput<T>(result: unknown, schema: ZodType<T>, error?: ErrorCode): T {
   const value = object(result);
   assert.equal(value.isError, error === undefined ? undefined : true);
   assert(Array.isArray(value.content) && value.content.length === 1, 'Expected one tool text block');

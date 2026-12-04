@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { CONTRACT_VERSION, WomError } from '@wom/contract';
+import { CONTRACT_VERSION, SERVE_EVENTS, ServeListening, WomError, parseOutput } from '@wom/contract';
 import type { ServiceConfig } from './config.ts';
 
 const invalid = '{"error":"invalid_request"}';
@@ -145,7 +145,7 @@ export async function listen({ app, config }: {
         return;
       }
       const { address: host, port } = address;
-      console.log(JSON.stringify({ event: 'listening', host, port }));
+      console.log(JSON.stringify(parseOutput(ServeListening, { event: SERVE_EVENTS.listening, host, port })));
       let closing: Promise<void> | undefined;
       resolve({
         host, port,

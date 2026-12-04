@@ -12,6 +12,8 @@ import {
   CatalogVersion,
   HarnessId,
   InviteCode,
+  ReviewModelId,
+  ReviewHarnessId,
   IsoDate,
   ModelId,
   Month,
@@ -142,8 +144,8 @@ const describe = REVIEW_FIELD_DESCRIPTIONS;
 export const ReviewInput = z
   .strictObject({
     review_id: ReviewId.optional().describe(describe.review_id),
-    model_id: ModelId.describe(describe.model_id),
-    harness_id: HarnessId.describe(describe.harness_id),
+    model_id: ReviewModelId,
+    harness_id: ReviewHarnessId,
     effort: Effort.describe(describe.effort),
     task_type: TaskType.describe(describe.task_type),
     task_size: TaskSize.describe(describe.task_size),
@@ -205,7 +207,7 @@ export const SubmitOutput = z.strictObject({
 });
 export type SubmitOutput = z.infer<typeof SubmitOutput>;
 
-function identityMatchesStratum({ identity, stratum }: { identity: Identity; stratum: Stratum }): boolean {
+export function identityMatchesStratum({ identity, stratum }: { identity: Identity; stratum: Stratum }): boolean {
   // Either stratum is possible for the reserved GitHub identity (section 8.3).
   return identity === 'github' || stratum === (identity === 'invite' ? 'trusted' : 'anonymous');
 }

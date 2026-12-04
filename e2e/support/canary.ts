@@ -4,7 +4,12 @@ import { parseMcpWire } from './mcp.ts';
 import { CANARY, SAFE_CANARY } from './stubs.ts';
 import type { SavedStep, Transcript } from './transcript.ts';
 
-const MARKER = CANARY.split(' ')[0]!.toLowerCase();
+const [marker, ...words] = CANARY.toLowerCase().split(' ');
+const probes = [marker!, words.join(' ')];
+
+function normalize(value: string): string {
+  return value.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').toLowerCase();
+}
 
 type RecordValue = Record<string, unknown>;
 export const maybeObject = (value: unknown): RecordValue | undefined =>
@@ -15,7 +20,10 @@ export const maybeJson = (text: string): unknown => {
 
 export function noMarker(text: string | Buffer, label: string): void {
   const raw = text.toString();
-  const check = (value: string): void => assert(!value.toLowerCase().includes(MARKER), `Canary reached ${label}`);
+  const check = (value: string): void => {
+    const normalized = normalize(value);
+    assert(!probes.some(probe => normalized.includes(probe)), `Canary reached ${label}`);
+  };
   check(raw);
   const decoded = raw.replace(/%([0-9a-f]{2})|\\u([0-9a-f]{4})/gi, (_, percent, unicode) =>
     String.fromCharCode(parseInt(percent ?? unicode, 16)));

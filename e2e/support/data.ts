@@ -6,14 +6,14 @@ import {
   REVIEWS_RESPONSE_MAX_BYTES,
 } from '@wom/contract';
 import type { ErrorCode, ReviewInput } from '@wom/contract';
-import type { z } from 'zod';
+import type { ZodType } from '@wom/contract';
 import { bearer, http } from './http.ts';
 import { object } from './mcp.ts';
 import { cli } from './process.ts';
 import type { Persona, Sandbox, ServiceProcess } from './process.ts';
 import type { CliReply, Reply } from './transcript.ts';
 
-type Schema<T> = z.ZodType<T>;
+type Schema<T> = ZodType<T>;
 export const MODEL = 'alpha/one-1';
 export const HARNESS = 'h-one';
 const TARGET = { model_id: MODEL, harness_id: HARNESS, effort: 'high', task_type: 'fix_bug', task_size: 's' } as const;

@@ -174,7 +174,7 @@ async function checkStdioBoundary(record: RecordStep, era: Era): Promise<void> {
         } }, error(2, -32602, 'invalid_request'));
       }
     }
-    for (const id of [CANARY, 'a'.repeat(5_000), SAFE_CANARY + '\u001b]0;test\u0007', null, 1.5, false, {}, []]) {
+    for (const id of [CANARY, 'a'.repeat(5_000), SAFE_CANARY + '\u001b]0;test\u0007', null, 1.5, false, {}, [], Number.MAX_SAFE_INTEGER + 1, 1e300]) {
       await check(id, 'ping', {}, error(null, -32600, 'invalid_request'));
     }
     child.stdin.end();

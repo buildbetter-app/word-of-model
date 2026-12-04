@@ -2,16 +2,12 @@ import { readFileSync } from 'node:fs';
 
 import { createCatalog, parseSnapshot } from '@wom/catalog';
 import type { Catalog } from '@wom/catalog';
-import { WomError } from '@wom/contract';
+import { SERVICE_CONFIG_VARIABLES, WomError } from '@wom/contract';
 import type { Version } from '@wom/contract';
 import { createMcpFetch } from '@wom/mcp';
 import { createApp, createService, listen, loadServiceConfig, openStore } from '@wom/service';
 
-const SERVICE_VARIABLES: ReadonlySet<string> = new Set([
-  'WOM_HOST', 'WOM_PORT', 'WOM_DB', 'WOM_SNAPSHOT_PATH', 'WOM_PUBLIC_ORIGIN',
-  'WOM_TRUSTED_PROXY_HOPS', 'WOM_ALLOWED_ORIGINS', 'WOM_REGISTRATION', 'WOM_MIN_GROUPS',
-  'WOM_ANON_DAILY_REVIEW_CAP', 'WOM_REVIEWS_CACHE_TTL_S',
-]);
+const SERVICE_VARIABLES: ReadonlySet<string> = new Set(SERVICE_CONFIG_VARIABLES);
 
 export class ServeConfigError extends Error {
   readonly variable: string;

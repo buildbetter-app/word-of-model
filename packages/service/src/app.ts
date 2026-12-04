@@ -10,7 +10,7 @@ import {
 import type { FieldName, McpFetch, ReporterId } from '@wom/contract';
 import { Hono } from 'hono';
 import type { Context, Handler } from 'hono';
-import type { ZodType } from 'zod';
+import type { ZodType } from '@wom/contract';
 import type { ServiceConfig } from './config.ts';
 import { PrefixLimit } from './limits.ts';
 import { LOOPBACK_HOSTS, authorityHostname, clientPrefix } from './network.ts';

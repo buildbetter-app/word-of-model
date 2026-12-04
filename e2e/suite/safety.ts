@@ -96,6 +96,12 @@ async function protocolCanaries(box: Sandbox, server: ServiceProcess): Promise<v
   g3(await post([CANARY]));
   g3(await post({ jsonrpc: CANARY, id: 1, method: 'tools/list' }));
   g3(await post(rpc(CANARY, 'tools/list')));
+  for (const id of [Number.MAX_SAFE_INTEGER + 1, 1e300, -1e300]) {
+    g3(await post(rpc(id, 'ping')));
+  }
+  const largestId = await post(rpc(Number.MAX_SAFE_INTEGER, 'ping'));
+  assert.equal(largestId.status, 200);
+  assert.deepEqual(parseMcpWire(largestId), { jsonrpc: '2.0', id: Number.MAX_SAFE_INTEGER, result: {} });
   const echoed = await post(rpc(SAFE_CANARY, 'tools/list'));
   assert.equal(echoed.status, 200);
   assert.equal(parseMcpWire(echoed).id, SAFE_CANARY);
@@ -200,7 +206,7 @@ async function localCanaries(box: Sandbox, server: ServiceProcess, reporter: Reg
     const { result } = await local.exchange(rpc(23, 'tools/call', { name: TOOL_NAMES[0], arguments: args }));
     assert.deepEqual(toolOutput(result, ErrorBody, 'invalid_request'), malformedArgumentBody);
   }
-  for (const id of [CANARY, SAFE_CANARY + '\u001b]0;title\u0007', 'x'.repeat(5_000), null, false, 1.5, {}]) {
+  for (const id of [CANARY, SAFE_CANARY + '\u001b]0;title\u0007', 'x'.repeat(5_000), null, false, 1.5, {}, Number.MAX_SAFE_INTEGER + 1, 1e300]) {
     assert.deepEqual(await local.exchange({ jsonrpc: '2.0', id, method: 'ping' }), {
       jsonrpc: '2.0', id: null, error: { code: -32600, message: JSONRPC_GATE_MESSAGES.invalid_request },
     });

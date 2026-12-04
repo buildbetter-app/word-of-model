@@ -15,7 +15,7 @@ import {
   WomError,
 } from '@wom/contract';
 import type { RegisterInput, Version } from '@wom/contract';
-import type { ZodType } from 'zod';
+import type { ZodType } from '@wom/contract';
 
 import type { ClientFiles } from './config.ts';
 

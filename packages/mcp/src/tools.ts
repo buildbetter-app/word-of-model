@@ -14,7 +14,7 @@ import {
   Version,
 } from '@wom/contract';
 import type { Backend, Operation } from '@wom/contract';
-import type { ZodType } from 'zod';
+import type { ZodType } from '@wom/contract';
 import { isObject } from './protocol.ts';
 
 const tools = TOOLS.map(({ operation, ...tool }) => ({

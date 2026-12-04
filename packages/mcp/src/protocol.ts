@@ -1,7 +1,7 @@
 import { JSONRPC_GATE_MESSAGES as MESSAGES, JSONRPC_UNSUPPORTED_PROTOCOL_VERSION } from '@wom/contract';
 
 export function isRpcId(value: unknown): value is string | number {
-  return typeof value === 'string' ? /^[A-Za-z0-9._:-]{1,64}$/.test(value) : Number.isInteger(value);
+  return typeof value === 'string' ? /^[A-Za-z0-9._:-]{1,64}$/.test(value) : Number.isSafeInteger(value);
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {

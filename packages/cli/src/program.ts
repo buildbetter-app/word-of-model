@@ -3,9 +3,12 @@ import { createReadStream, writeSync } from 'node:fs';
 import type { Catalog } from '@wom/catalog';
 import {
   BenchmarksInput,
+  BenchmarksOutput,
   CatalogVersion,
   CliConfigView,
   CliDone,
+  CliRegistered,
+  CliTokenRotated,
   CliStatus,
   CLI_COMMANDS,
   CLI_DESCRIPTION,
@@ -19,14 +22,21 @@ import {
   InviteList,
   InviteUses,
   LookupInput,
+  LookupOutput,
   parseInput,
   parseOutput,
   RegisterInput,
+  ReporterDeleted,
   ReporterId,
   ReporterList,
+  ReporterView,
   REST_BODY_MAX_BYTES,
   ReviewInput,
   ReviewsInput,
+  ReviewsOutput,
+  SERVE_EVENTS,
+  ServeConfigFailure,
+  SubmitOutput,
   toWomError,
   Version,
   VOCAB,
@@ -134,6 +144,7 @@ async function submitInput(options: SubmitFlags): Promise<ReviewInput> {
 }
 
 export async function runCli(argv: readonly string[], options: ProgramOptions): Promise<number> {
+  protectProcess();
   try {
     let exit = 0;
     const files = new ClientFiles();
@@ -158,12 +169,12 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
     command(program, 'lookup', { kind: 'kind', limit: 'n' }).action(async (words: string[], opts: { kind?: string; limit?: string }) => {
       const input = parseInput(LookupInput, { query: words.join(' '), kind: opts.kind, limit: integerFlag(opts.limit) });
       const output = await offline.lookup(input);
-      print(output);
+      print(parseOutput(LookupOutput, output));
       if (output.status === 'not_found') exit = EXIT_CODE.not_found;
     });
     command(program, 'benchmarks', { model: 'id', harness: 'id', benchmark: 'id', limit: 'n' }).action(async (opts: BenchmarksFlags) => {
       const input = parseInput(BenchmarksInput, { ...opts, limit: integerFlag(opts.limit) });
-      print(await offline.getBenchmarks(input));
+      print(parseOutput(BenchmarksOutput, await offline.getBenchmarks(input)));
     });
     command(program, 'reviews', { model: 'id', harness: 'id', effort: 'e', 'task-type': 't', 'window-days': 'n' })
       .action(async (opts: ReviewsFlags) => {
@@ -171,7 +182,7 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
           model: opts.model, harness: opts.harness, effort: opts.effort, task_type: opts.taskType,
           window_days: integerFlag(opts.windowDays), mine: opts.mine,
         });
-        print(await online().getReviews(input));
+        print(parseOutput(ReviewsOutput, await online().getReviews(input)));
       });
     command(program, 'submit', {
       file: 'path', model: 'id', harness: 'id', effort: 'e', 'task-type': 't', 'task-size': 's',
@@ -179,19 +190,19 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
       'merge-state': 'state', 'failure-modes': 'a,b', 'review-id': 'id',
     }).action(async (opts: SubmitFlags) => {
       const input = await submitInput(opts);
-      print(await online().submitReview(input));
+      print(parseOutput(SubmitOutput, await online().submitReview(input)));
     });
     command(program, 'vocab').action(() => print(parseOutput(VocabOutput, VOCAB)));
 
     command(program, 'register', { invite: 'code' }).action(async (opts: { invite?: string; force?: boolean }) => {
       const input = parseInput(RegisterInput, { invite_code: opts.invite });
-      print(await serviceClient().register(input, opts.force === true));
+      print(parseOutput(CliRegistered, await serviceClient().register(input, opts.force === true)));
     });
-    command(program, 'whoami').action(async () => print(await serviceClient().whoami()));
-    command(command(program, 'token'), 'token rotate').action(async () => print(await serviceClient().rotateToken()));
+    command(program, 'whoami').action(async () => print(parseOutput(ReporterView, await serviceClient().whoami())));
+    command(command(program, 'token'), 'token rotate').action(async () => print(parseOutput(CliTokenRotated, await serviceClient().rotateToken())));
     command(command(program, 'reporter'), 'reporter delete').action(async (opts: { yes?: boolean }) => {
       if (opts.yes !== true) throw new WomError('invalid_request');
-      print(await serviceClient().deleteReporter());
+      print(parseOutput(ReporterDeleted, await serviceClient().deleteReporter()));
     });
     command(program, 'status').action(async () => {
       const { origin, source } = resolveOrigin();
@@ -200,7 +211,7 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
       const service = origin === null ? null : await client.status();
       print(parseOutput(CliStatus, {
         contract: CONTRACT_VERSION, version: options.version, catalog_version: options.catalogVersion,
-        config_path: files.directory, url_configured: origin !== null, service_origin: source === 'config' ? origin : null,
+        url_configured: origin !== null, service_origin: source === 'config' ? origin : null,
         url_source: source, token_stored: tokenStored, service,
       }));
     });
@@ -222,13 +233,11 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
 
     command(program, 'mcp').configureHelp({ showGlobalOptions: false }).action((opts: { readOnly?: boolean }) => {
       if (urlFlag() !== undefined) throw new WomError('invalid_request');
-      protectProcess();
       const client = new ServiceClient(files.configuredOrigin(), options.version, files);
       serveMcpStdio(new ClientBackend(options.catalog, client), { version: options.version, readOnly: opts.readOnly === true });
     });
     command(program, 'serve', { host: 'h', port: 'n', db: 'path', snapshot: 'path' })
       .action(async (opts: { host?: string; port?: string; db?: string; snapshot?: string }) => {
-        protectProcess();
         await serve({ ...opts, port: integerFlag(opts.port) }, options.version, options.catalog);
       });
     installAdmin(program);
@@ -237,7 +246,8 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
   } catch (error) {
     if (error instanceof CommanderError && error.exitCode === 0) return 0;
     if (error instanceof ServeConfigError) {
-      process.stderr.write(`${JSON.stringify({ event: 'config_error', variable: error.variable })}\n`);
+      const body = parseOutput(ServeConfigFailure, { event: SERVE_EVENTS.configError, variable: error.variable });
+      process.stderr.write(`${JSON.stringify(body)}\n`);
       return EXIT_CODE.invalid_request;
     }
     const womError = error instanceof CommanderError ? new WomError('invalid_request') : toWomError(error);

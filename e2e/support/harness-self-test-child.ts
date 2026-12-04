@@ -4,7 +4,6 @@ import { lookup } from 'node:dns';
 import { lookup as lookupAsync } from 'node:dns/promises';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
@@ -90,6 +89,6 @@ if (command === 'serve') {
   }
   json({
     contract: 1, version: identity.version, catalog_version: FIXTURE_SNAPSHOT.catalog_version,
-    config_path: join(homedir(), '.config', 'wom'), url_configured: false, service_origin: null, url_source: 'none', token_stored: false, service: null,
+    url_configured: false, service_origin: null, url_source: 'none', token_stored: false, service: null,
   });
 } else throw new Error('Unsupported harness self-test command');

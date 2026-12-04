@@ -4,6 +4,7 @@
 // or a closed list of values. The contract checker walks schemas that use them.
 
 import { z } from 'zod';
+import { REVIEW_FIELD_MEANINGS } from './agent-strings.ts';
 
 import { lintModelSlug, MODEL_SLUG_MAX_LENGTH, MODEL_SLUG_PATTERN } from './idlint.ts';
 import { URLS } from './urls.ts';
@@ -235,12 +236,6 @@ export const ServiceUrl = z
   .refine(isServiceUrl);
 export type ServiceUrl = z.infer<typeof ServiceUrl>;
 
-/** The CLI constructs this local value from the user's home directory. */
-export const LocalConfigPath = z
-  .string()
-  .max(200)
-  .regex(/^(?:\/|[A-Za-z]:[\\/]|\\\\)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*\.config[\\/]wom$/u);
-
 /** A lookup key for an upstream benchmark row. Lives only in registry files and is never served. */
 export const UpstreamKey = z
   .string()
@@ -265,3 +260,15 @@ export function isJsonRequestType(value: string | null | undefined): boolean {
 
 /** A clipped SHA-256 digest used in the public refresh candidate summary. */
 export const RefreshHashPrefix = z.string().max(12).regex(/^[0-9a-f]{12}$/);
+
+/** Numeric address reported by Node's bound TCP listener. */
+export const ListenAddress = z.string().max(45).regex(/^[0-9a-fA-F:.]{2,45}$/).refine(value => {
+  try {
+    const bracketed = value.includes(':') ? `[${value}]` : value;
+    return new URL(`http://${bracketed}`).hostname === bracketed || value.includes(':');
+  } catch { return false; }
+});
+
+// These named input grammars carry descriptions for the advertised MCP schema.
+export const ReviewModelId = ModelId.describe(REVIEW_FIELD_MEANINGS.model_id);
+export const ReviewHarnessId = HarnessId.describe(REVIEW_FIELD_MEANINGS.harness_id);
