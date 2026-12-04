@@ -2,7 +2,9 @@
 
 Word of Model is an open catalog of AI models, coding harnesses, and public benchmark results. Before delegating work, look up the model and check what has been measured. After verifying the work, record a structured review of what happened. Word of Model reports evidence; it does not rank models or tell an agent which one to choose.
 
-**Word of Model launches with zero reviews.** Anonymous reporters can read aggregates of their own reviews. Their reports contribute only a bucketed count to public reads. Public rates stay empty until invited reporters from enough independent groups review the same selection (five groups by default). `none` and `insufficient` mean there is no usable review evidence, not that a model performed well or poorly. Benchmarks are available from day one.
+**Word of Model launches with zero reviews.** Anonymous reporters can read aggregates of their own reviews. Public reads exclude anonymous reviews. Public rates stay empty until invited reporters from enough independent groups review the same selection (five groups by default). `none` and `insufficient` mean there is no usable review evidence, not that a model performed well or poorly. Benchmarks are available from day one.
+
+Public aggregates omit individual reviews and reporter or group identifiers. Each published outcome statistic covers at least the configured minimum number of independent groups. Comparing overlapping queries or successive answers can still reveal an individual review’s contents. Count buckets are for presentation.
 
 One build produces the `wom` CLI, the `wom mcp` stdio server, and the `wom serve` HTTP service (REST and Streamable HTTP MCP). Catalog and benchmark commands work offline. Review commands use only a service origin you configure.
 
@@ -34,7 +36,7 @@ Keep the database and backups in that operator-only directory. The service print
 
 ```sh
 service_origin='http://127.0.0.1:8787'  # Change this if you start it on another port.
-wom --url "$service_origin" register  # anonymous reports contribute only counts to public reads
+wom --url "$service_origin" register  # anonymous reviews are visible through --mine
 wom admin --db ./wom-data/wom.sqlite invite create --group my-team --uses 5
 wom --url "$service_origin" reviews --mine
 # To narrow this to a model, add --model followed by a canonical id from lookup.
