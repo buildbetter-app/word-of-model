@@ -2,14 +2,14 @@ import { chmodSync, closeSync, fchmodSync, lstatSync, mkdtempSync, openSync, rea
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 import {
-  CHECKS, FAILURE_MODES, WomError, isInfraOnly,
+  ANON_REPORTER_RETENTION_DAYS, ANON_REVIEW_RETENTION_DAYS, CHECKS, FAILURE_MODES, WomError, isInfraOnly,
 } from '@wom/contract';
 import type { GroupSlug, Identity, IsoDate, ReporterId, ReviewId, ReviewInput, Snapshot } from '@wom/contract';
-import { HOUR_MS, addDays, utcDay, windowEnd } from '../time.ts';
+import { MINUTE_MS, addDays, utcDay } from '../time.ts';
 import { databasePath } from '../config.ts';
 import { migrations } from './migrations/index.ts';
-import { queryReviewTotals, queryUnverifiedCells } from './review-queries.ts';
-import type { CatalogIds, CellKey, ReviewFilter, ReviewTotals } from './review-queries.ts';
+import { createReviewQueries } from './review-queries.ts';
+import type { CatalogIds, ReviewFilter, ReviewTotals } from './review-queries.ts';
 
 type CounterScope = 'reviews_reporter' | 'reviews_anon_global' | 'registrations_prefix' | 'registrations_anon_global';
 type ReporterRow = { id: ReporterId; identity: Identity; group_slug: GroupSlug | null; revoked: 0 | 1; created_on: IsoDate };
@@ -24,6 +24,8 @@ export interface Store {
   write<T>(run: () => T): T;
   reconcile(redirects: Snapshot['redirects']): void;
   startCounterMaintenance(now: () => Date): void;
+  acceptDay(wallDay: IsoDate): IsoDate;
+  visibilityEpoch(): string;
   takeDaily(day: IsoDate, scope: CounterScope, subject: string, cap: number): boolean;
   reporterForToken(hash: string): ReporterRow | undefined;
   reporter(id: ReporterId): ReporterRow | undefined;
@@ -41,8 +43,7 @@ export interface Store {
   findOwnedReview(id: ReporterId, review: ReviewId): ReviewRow | undefined;
   insertReview(id: ReviewId, write: ReviewWrite): ReviewRow;
   replaceReview(id: ReviewId, write: ReviewWrite): ReviewRow;
-  queryReviewTotals(filter: ReviewFilter, ids: CatalogIds, mine: ReporterId | null): ReviewTotals;
-  queryUnverifiedCells(filter: ReviewFilter, ids: CatalogIds, cells: readonly CellKey[]): (CellKey & { count: number })[];
+  queryReviewTotals(filter: ReviewFilter, ids: CatalogIds, mine: ReporterId | null, minGroups: number): ReviewTotals;
   backup(path: string): Promise<void>;
 }
 
@@ -106,17 +107,44 @@ function requiredReview(value: unknown): ReviewRow {
 }
 
 function sqliteStore(db: DatabaseSync, dbPath: string): Store {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined;
   let closed = false;
+  let prunedThrough: IsoDate | undefined;
+  const queryReviewTotals = createReviewQueries(db);
+  const storedDay = db.prepare("SELECT value FROM meta WHERE key = 'last_utc_day'");
+  const advanceDay = db.prepare("UPDATE meta SET value = ? WHERE key = 'last_utc_day' AND value < ?");
+  const epoch = db.prepare("SELECT value FROM meta WHERE key = 'visibility_epoch'");
+  function acceptDay(wallDay: IsoDate): IsoDate {
+    let day = storedDay.get()!.value as IsoDate;
+    if (wallDay > day) {
+      advanceDay.run(wallDay, wallDay);
+      day = storedDay.get()!.value as IsoDate;
+    }
+    if (prunedThrough !== day) {
+      transaction(db, 'BEGIN IMMEDIATE', () => {
+        db.prepare('DELETE FROM daily_counters WHERE day < ?').run(addDays(day, -1));
+        db.prepare(`DELETE FROM reviews WHERE created_on < ? AND reporter_id IN (
+          SELECT id FROM reporters WHERE identity <> 'invite'
+        )`).run(addDays(day, 1 - ANON_REVIEW_RETENTION_DAYS));
+        db.prepare(`DELETE FROM reporters WHERE identity <> 'invite' AND created_on < ?
+          AND NOT EXISTS (SELECT 1 FROM reviews WHERE reporter_id = reporters.id)`)
+          .run(addDays(day, -ANON_REPORTER_RETENTION_DAYS));
+      });
+      if (db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.busy === 0) prunedThrough = day;
+    }
+    return day;
+  }
   return {
     close() {
       if (closed) return;
       closed = true;
-      clearTimeout(timer);
+      clearInterval(timer);
       db.close();
     },
     read: (run) => transaction(db, 'BEGIN', run),
     write: (run) => transaction(db, 'BEGIN IMMEDIATE', run),
+    acceptDay,
+    visibilityEpoch: () => String(epoch.get()!.value),
     reconcile(redirects) {
       if (redirects.length === 0) return;
       transaction(db, 'BEGIN IMMEDIATE', () => {
@@ -125,28 +153,12 @@ function sqliteStore(db: DatabaseSync, dbPath: string): Store {
       });
     },
     startCounterMaintenance(now) {
-      const prune = (ms: number) => db.prepare('DELETE FROM daily_counters WHERE day < ?').run(addDays(utcDay(ms), -1));
-      let prunedHour = 0;
-      const run = (ms: number) => {
-        const hour = windowEnd(ms, HOUR_MS);
-        if (hour === prunedHour) return;
-        prune(ms);
-        prunedHour = hour;
-      };
-      const schedule = () => {
-        const ms = now().getTime();
-        timer = setTimeout(() => {
-          try {
-            run(now().getTime());
-          } catch {
-            // A transient database error is retried next hour without logging SQLite's text.
-          }
-          if (!closed) schedule();
-        }, windowEnd(ms, HOUR_MS) - ms).unref();
-      };
-      run(now().getTime());
-      clearTimeout(timer);
-      schedule();
+      acceptDay(utcDay(now().getTime()));
+      clearInterval(timer);
+      timer = setInterval(() => {
+        try { acceptDay(utcDay(now().getTime())); }
+        catch { /* Retry maintenance without logging SQLite diagnostics. */ }
+      }, MINUTE_MS).unref();
     },
     takeDaily(day, scope, subject, cap) {
       return db.prepare(`INSERT INTO daily_counters (day, scope, subject, n)
@@ -210,9 +222,9 @@ function sqliteStore(db: DatabaseSync, dbPath: string): Store {
       return requiredReview(db.prepare(`UPDATE reviews SET revision = revision + 1, ${reviewFields.map((field) => `${field} = ?`).join(', ')}
         WHERE id = ? AND reporter_id = ? RETURNING ${reviewColumns}`).get(...reviewValues(write), id, write.reporter));
     },
-    queryReviewTotals: (filter, ids, mine) => queryReviewTotals(db, filter, ids, mine),
-    queryUnverifiedCells: (filter, ids, cells) => queryUnverifiedCells(db, filter, ids, cells),
+    queryReviewTotals,
     async backup(path) {
+      acceptDay(utcDay(Date.now()));
       const destination = resolveDatabasePath(path);
       if ([dbPath, `${dbPath}-wal`, `${dbPath}-shm`].includes(destination)) throw new WomError('internal');
       if (['-wal', '-shm', '-journal'].some(suffix => lstatSync(destination + suffix, { throwIfNoEntry: false }))) {
@@ -241,7 +253,7 @@ export function openStore(dbPath: string): Store {
     db = new DatabaseSync(path, { timeout: 5000 });
     const mode = db.prepare('PRAGMA journal_mode = WAL').get();
     if (mode?.journal_mode !== 'wal') throw new WomError('internal');
-    db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
+    db.exec('PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
     migrate(db);
     privateSidecars(path);
     return sqliteStore(db, path);

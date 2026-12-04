@@ -113,12 +113,12 @@ export async function e6(box: Sandbox): Promise<void> {
     redone_rate: 0.1, mean_review_rounds: 0, mean_retries: 0.1, check_rates: { tests_run: 0.9 },
     failure_mode_rates: {}, harness_failure_rate: 0,
   });
+  const beforeAnonymous = await http(box, server.origin, byModel);
+  assert.equal(beforeAnonymous.headers['cache-control'], 'no-store');
   for (let index = 0; index < 5; index++) await postReview(box, server, n.registered.token, NONE);
-  const unverified = await readReviews(box, server, byModel);
-  assert.deepEqual(unverified, {
-    ...enough, summary: { ...enough.summary, unverified_reviews: '1_9' },
-    breakdown: enough.breakdown.map((cell) => ({ ...cell, unverified_reviews: '1_9' })),
-  });
+  const afterAnonymous = await http(box, server.origin, byModel);
+  assert.equal(afterAnonymous.status, 200);
+  assert.equal(afterAnonymous.body, beforeAnonymous.body);
   await postReview(box, server, b.registered.token, INFRA);
   const afterInfra = (await readReviews(box, server, byModel)).summary;
   assert.deepEqual(afterInfra.stats, { ...stats, harness_failure_rate: 0.1 });
@@ -130,14 +130,24 @@ export async function e6(box: Sandbox): Promise<void> {
   httpError(await http(box, server.origin, mine, { headers: bearer(e.registered.token) }), 'reporter_revoked');
 
   const cached = await service(box, { db: join(box.path, 'cache.sqlite') });
-  const reporter = await registerHttp(box, cached);
-  const start = performance.now();
-  const empty = await readReviews(box, cached, byModel);
-  assert.equal(empty.summary.unverified_reviews, '0');
-  await postReview(box, cached, reporter.token, FULL);
-  assert.equal((await readReviews(box, cached, `${byModel}&harness=h-one`)).summary.unverified_reviews, '1_9');
-  assert.deepEqual(await readReviews(box, cached, byModel), empty, 'A write must not invalidate the default cache');
-  assert(performance.now() - start < 60_000, 'The cache proof must be within its TTL');
+  const trusted = await panel(box, cached);
+  for (const actor of [trusted.a1, trusted.b, trusted.c, trusted.d2, trusted.e]) {
+    await postReview(box, cached, actor.registered.token, FULL);
+  }
+  assert.equal((await readReviews(box, cached, byModel)).summary.evidence, 'low');
+  cliValue(await admin(box, cached.db, 'reporter', 'set-group', trusted.e.registered.reporter_id, 'ga'));
+  assert.equal((await readReviews(box, cached, byModel)).summary.evidence, 'insufficient');
+  cliValue(await admin(box, cached.db, 'reporter', 'set-group', trusted.e.registered.reporter_id, 'ge'));
+  assert.equal((await readReviews(box, cached, byModel)).summary.evidence, 'low');
+  httpValue(await http(box, cached.origin, '/v1/reporters/me', { method: 'DELETE', headers: bearer(trusted.e.registered.token) }),
+    200, ReporterDeleted);
+  assert.equal((await readReviews(box, cached, byModel)).summary.evidence, 'insufficient');
+  const { registered: replacement } = await registerCli(box, cached, await invite(box, cached, 'ge', 1));
+  await postReview(box, cached, replacement.token, FULL);
+  const another = `${byModel}&window_days=30`;
+  assert.equal((await readReviews(box, cached, another)).summary.evidence, 'low');
+  cliValue(await admin(box, cached.db, 'reporter', 'revoke', replacement.reporter_id));
+  assert.equal((await readReviews(box, cached, another)).summary.evidence, 'insufficient');
 }
 
 export async function e13(box: Sandbox): Promise<void> {
@@ -179,7 +189,7 @@ export async function e13(box: Sandbox): Promise<void> {
   const readRows = (id: string) => {
     const db = new DatabaseSync(server.db, { readOnly: true });
     try {
-      assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value, '1');
+      assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value, '2');
       assert.equal(db.prepare('PRAGMA journal_mode').get()?.journal_mode, 'wal');
       const row = db.prepare('SELECT revision, model_id FROM reviews WHERE id = ?').get(id);
       assert(row);

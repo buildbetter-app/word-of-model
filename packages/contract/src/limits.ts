@@ -28,6 +28,8 @@ export const MCP_BODY_MAX_BYTES = 65536;
 export const TRUSTED_REVIEWS_PER_DAY = 200;
 /** Per reporter. An update counts as one. */
 export const ANON_REVIEWS_PER_DAY = 30;
+export const ANON_REVIEW_RETENTION_DAYS = 180;
+export const ANON_REPORTER_RETENTION_DAYS = 180;
 export const ANON_REVIEWS_PER_DAY_GLOBAL_DEFAULT = 5000;
 
 export const ANON_REGISTRATIONS_PER_PREFIX_PER_DAY = 5;

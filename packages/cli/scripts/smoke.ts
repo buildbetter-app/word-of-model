@@ -284,7 +284,7 @@ async function onlineChecks(catalogStub: boolean): Promise<void> {
           assert.equal(req.headers.authorization, `Bearer ${activeToken}`);
           return json(res, 200, {
             ...CANNED_REVIEWS, scope: 'mine', breakdown: [],
-            summary: { ...CANNED_REVIEWS.summary, model: null, harness: null, evidence: 'own', groups: '0', unverified_reviews: '0', own_reviews: 1 },
+            summary: { ...CANNED_REVIEWS.summary, model: null, harness: null, evidence: 'own', groups: '0', own_reviews: 1 },
           });
         }
         assert.equal(req.headers.authorization, undefined);

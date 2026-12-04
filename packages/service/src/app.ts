@@ -158,7 +158,7 @@ export function createApp({ service, config, mcpFetch }: {
   }
   function authenticate(c: Ctx) {
     const header = c.req.header('authorization');
-    const ms = runtime.now().getTime();
+    const ms = runtime.monotonic();
     const network = hasBearer(header) ? prefix(c) : null;
     const ctx = service.authenticate(header);
     if (network !== null && ctx.auth === 'invalid') failures.record(network, ms);
@@ -174,8 +174,7 @@ export function createApp({ service, config, mcpFetch }: {
     const path = c.req.path;
     const methods = routes.get(path);
     try {
-      c.set('private', c.req.raw.headers.has('authorization') || privateRoutes.has(path) ||
-        (path === '/v1/reviews' && new URL(c.req.url).searchParams.getAll('mine').includes('true')));
+      c.set('private', c.req.raw.headers.has('authorization') || privateRoutes.has(path) || path === '/v1/reviews');
       if (path !== '/healthz') {
         const host = authorityHostname(hostHeader(c));
         if (host === null || (host !== publicHost && !LOOPBACK_HOSTS.includes(host))) throw new WomError('host_not_allowed');
@@ -189,9 +188,9 @@ export function createApp({ service, config, mcpFetch }: {
       const method = c.req.method;
       if (!methods.has(method)) throw new WomError('method_not_allowed');
       if ((method === 'GET' && (path === '/v1/lookup' || path === '/v1/benchmarks' || path === '/v1/reviews')) || path === '/mcp') {
-        reads.record(prefix(c), runtime.now().getTime());
+        reads.record(prefix(c), runtime.monotonic());
       }
-      if (hasBearer(c.req.header('authorization'))) failures.check(prefix(c), runtime.now().getTime());
+      if (hasBearer(c.req.header('authorization'))) failures.check(prefix(c), runtime.monotonic());
       if (method === 'POST') {
         const limit = path === '/mcp' ? MCP_BODY_MAX_BYTES : REST_BODY_MAX_BYTES;
         const jsonType = isJsonRequestType(c.req.header('content-type'));
@@ -254,7 +253,7 @@ export function createApp({ service, config, mcpFetch }: {
     const body = json(c);
     const inviteAttempt = config.registration !== 'closed' && typeof body === 'object' && body !== null && Object.hasOwn(body, 'invite_code');
     const network = prefix(c);
-    const ms = runtime.now().getTime();
+    const ms = runtime.monotonic();
     if (inviteAttempt) inviteFailures.check(network, ms);
     try {
       const input = parseInput(RegisterInput, body);
@@ -285,10 +284,9 @@ export function createApp({ service, config, mcpFetch }: {
   route('POST', '/mcp', async (c) => {
     query(c);
     if (mcpFetch === null) throw new WomError('not_found');
-    const ctx = authenticate(c);
     const incoming = c.req.raw;
     const request = new Request(incoming.url, { method: 'POST', headers: incoming.headers, body: c.get('body'), signal: incoming.signal });
-    return mcpResponse(c, await mcpFetch(request, ctx));
+    return mcpResponse(c, await mcpFetch(request, () => authenticate(c)));
   });
 
   return { fetch: (request, env) => app.fetch(request, env as HttpBindings | undefined) };

@@ -10,7 +10,7 @@ import {
 } from '../support/data.ts';
 import { bearer, http } from '../support/http.ts';
 import { assertServerInfo, assertToolList, object, parseMcpWire, remote, REQUEST_OPTIONS, stdio, toolOutput } from '../support/mcp.ts';
-import { cli, service, serviceRequests } from '../support/process.ts';
+import { cli, service, serviceRequests, until } from '../support/process.ts';
 import type { Sandbox } from '../support/process.ts';
 import { cannedReply, recordingStub } from '../support/stubs.ts';
 
@@ -53,6 +53,10 @@ export async function e7(box: Sandbox): Promise<void> {
 
     const authenticated = await remote(box, server.origin, { modern, token: reporter.token });
     assertToolList(await authenticated.listTools(undefined, REQUEST_OPTIONS));
+    const beforePublic = serviceRequests(server.child).length;
+    assert.equal(toolOutput(await call(authenticated, 2, { model: MODEL }), ReviewsOutput).scope, 'all');
+    const publicLog = await until(() => serviceRequests(server.child)[beforePublic], 'Missing public MCP request log');
+    assert.equal(object(publicLog).reporter_id, null);
     const saved = toolOutput(await call(authenticated, 3, FULL), SubmitOutput);
     assert.deepEqual([saved.revision, saved.stratum, saved.client_catalog_version], [1, 'anonymous', null]);
     const count = modern ? 2 : 1;
@@ -86,19 +90,22 @@ export async function e8(box: Sandbox): Promise<void> {
 export async function e9(box: Sandbox): Promise<void> {
   const server = await service(box);
   const beforeFraming = serviceRequests(server.child).length;
-  const framing = await new Promise<string>((resolve, reject) => {
+  const raw = (request: string) => new Promise<string>((resolve, reject) => {
     const socket = createConnection({ host: '127.0.0.1', port: Number(server.origin.port) });
     let bytes = '';
-    socket.setTimeout(5_000, () => socket.destroy(new Error('HTTP framing probe timed out')));
+    socket.setTimeout(12_000, () => socket.destroy(new Error('HTTP framing probe timed out')));
     socket.setEncoding('ascii');
     socket.on('data', part => { bytes += part; });
     socket.once('end', () => resolve(bytes));
     socket.once('error', reject);
-    socket.once('connect', () => socket.write('GET /v1/status HTTP/1.1\r\nConnection: close\r\n\r\n'));
+    socket.once('connect', () => socket.write(request));
   });
+  const framing = await raw('GET /v1/status HTTP/1.1\r\nConnection: close\r\n\r\n');
   const rejected = /^HTTP\/1\.1 400 Bad Request\r\nConnection: close\r\nDate: ([^\r\n]+)\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n$/.exec(framing);
   assert(rejected?.[1] && new Date(rejected[1]).toUTCString() === rejected[1], 'Expected the fixed Node 400 with an empty body');
   assert.equal(serviceRequests(server.child).length, beforeFraming, 'Node rejects missing Host before application routing');
+  const timeout = await raw('GET /healthz HTTP/1.1\r\nHo');
+  assert.match(timeout, /^HTTP\/1\.1 408 Request Timeout\r\n/);
   const origin = 'https://evil.example';
   const spoof = 'foreign.example';
   httpError(await http(box, server.origin, '/mcp', { method: 'POST', headers: { origin }, json: {

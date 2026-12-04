@@ -14,6 +14,8 @@ import {
   JSONRPC_UNSUPPORTED_PROTOCOL_VERSION,
   MCP_BODY_MAX_BYTES,
   OPERATION_SCHEMAS,
+  ReviewsInput,
+  ReviewInput,
   isJsonRequestType,
   parseOutput,
   SERVER_INSTRUCTIONS,
@@ -42,6 +44,7 @@ type GatedRequest = {
   body: Record<string, unknown>;
   text: string;
   operation?: Operation;
+  requiresAuth: boolean;
 };
 
 function protocolResponse(message: object, status: number, encoding: Encoding): Response {
@@ -118,12 +121,15 @@ async function gate(request: Request): Promise<GatedRequest | Response> {
     return invalidRequest(); // G6
   }
   let operation: Operation | undefined;
+  let requiresAuth = false;
   if (method === 'tools/call') { // G7
     operation = typeof params?.name === 'string' ? TOOL_OPERATIONS.get(params.name) : undefined;
     if (operation === undefined || params === undefined) return rpcError(id ?? null, 200, { code: -32602, message: MESSAGES.unknown_tool });
+    requiresAuth = (operation === 'submitReview' && ReviewInput.safeParse(params.arguments).success) ||
+      (operation === 'getReviews' && ReviewsInput.safeParse(params.arguments).data?.mine === true);
     prepareToolArguments(params);
   }
-  return { id: id ?? null, method, body, text, operation };
+  return { id: id ?? null, method, body, text, operation, requiresAuth };
 }
 
 /** A stateless legacy exchange has one complete data event, never a subscription. */
@@ -224,10 +230,10 @@ export function createMcpFetch(o: {
     const ctx = contexts.get(key);
     contexts.delete(key);
     if (ctx === undefined) throw new WomError('internal');
-    return buildMcpServer(o.backendFor(ctx), { version, readOnly: false });
+    return buildMcpServer(o.backendFor(ctx()), { version, readOnly: false });
   }, { legacy: 'stateless', responseMode: 'json', maxRequestBodySize: MCP_BODY_MAX_BYTES });
 
-  return async (request, ctx) => {
+  return async (request, authorize) => {
     let id: RpcId | null = null;
     let key: string | undefined;
     try {
@@ -238,7 +244,7 @@ export function createMcpFetch(o: {
         method: request.method, headers: request.headers, body: checked.text, signal: request.signal,
       });
       key = randomUUID();
-      contexts.set(key, ctx);
+      contexts.set(key, checked.requiresAuth ? authorize : () => ({ caller: null, auth: 'none' }));
       const response = await sdk.fetch(sdkRequest, {
         authInfo: { token: '', clientId: key, scopes: [] }, parsedBody: checked.body,
       });

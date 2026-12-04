@@ -20,7 +20,7 @@ const UNSUPPORTED_LEGACY = '2025-01-02';
 const PREFERRED_LEGACY = SUPPORTED_PROTOCOL_VERSIONS[0];
 const ACCEPT = 'application/json, text/event-stream';
 
-type RequestContext = Parameters<McpFetch>[1];
+type RequestContext = ReturnType<Parameters<McpFetch>[1]>;
 function fixtureContext(value: string | string[] | undefined): RequestContext {
   if (value === 'invalid' || value === 'revoked') return { caller: null, auth: value };
   if (value === 'anonymous' || value === 'trusted') {
@@ -68,7 +68,7 @@ export async function listenForSmoke() {
         init.body = Readable.toWeb(req) as unknown as ReadableStream<Uint8Array>;
         init.duplex = 'half';
       }
-      const response = await mcp(new Request(origin, init), fixtureContext(req.headers['x-smoke-context']));
+      const response = await mcp(new Request(origin, init), () => fixtureContext(req.headers['x-smoke-context']));
       req.resume(); // Drain a body the ingress gate stopped reading.
       res.sendDate = false;
       res.writeHead(response.status, Object.fromEntries(response.headers));
@@ -193,7 +193,7 @@ export async function checkHttpGate(origin: URL, record: RecordStep) {
     { name: 'SDK SSE in-band method error', body: rpc('server/discover'), status: 200, encoding: 'sse', expected: error(-32601, MESSAGES.method_not_found) },
     { name: 'SDK SSE in-band invalid tool params', body: rpc('tools/call', { ...call, arguments: CANARY }), status: 200, encoding: 'sse', expected: result(toolError) },
     { name: 'SDK JSON in-band invalid tool params', body: modern('tools/call', { ...call, arguments: [CANARY] }), headers: modernHeaders('tools/call', LOOKUP.name), status: 200, expected: result({ ...toolError, resultType: 'complete', _meta: { [SERVER_INFO_META_KEY]: { name: SERVICE_NAME, version: VERSION } } }) },
-    { name: 'SDK JSON factory throw', body: modern('tools/call', call), headers: { ...modernHeaders('tools/call', LOOKUP.name), 'X-Smoke-Context': 'revoked' }, status: 500, expected: error(-32603, 'internal') },
+    { name: 'SDK JSON factory throw', body: modern('tools/call', { name: SUBMIT.name, arguments: REVIEW }), headers: { ...modernHeaders('tools/call', SUBMIT.name), 'X-Smoke-Context': 'revoked' }, status: 500, expected: error(-32603, 'internal') },
     { name: 'SDK JSON legacy Accept error restores validated ID', body: rpc('ping'), headers: { Accept: 'application/json' }, status: 406, expected: error(-32000, MESSAGES.invalid_request) },
     { name: 'SDK JSON modern ping not found', body: modern('ping'), headers: modernHeaders('ping'), status: 404, expected: error(-32601, MESSAGES.method_not_found) },
     { name: 'SDK empty initialization acknowledgement', body: { jsonrpc: '2.0', method: 'notifications/initialized' }, status: 202, expected: null, encoding: 'empty' },

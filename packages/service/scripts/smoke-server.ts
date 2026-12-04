@@ -8,6 +8,7 @@ async function run(): Promise<void> {
   const [, , db, initialClock, snapshotMode] = process.argv;
   if (db === undefined || initialClock === undefined) throw new WomError('internal');
   let clock = new Date(initialClock).getTime();
+  let elapsed = clock;
   const config = loadServiceConfig(process.env, { host: '127.0.0.1', port: 0, db });
   const store = openStore(config.dbPath);
   try {
@@ -18,7 +19,7 @@ async function run(): Promise<void> {
       snapshot.support = snapshot.support.filter(({ model }) => model !== 'alpha/one-2');
       snapshot.redirects.unshift({ from: 'alpha/one-2', to: 'alpha/one-1' });
     }
-    const service = createService({ store, config, catalog: fixtureCatalog(snapshot), version: '0.1.0', now: () => new Date(clock) });
+    const service = createService({ store, config, catalog: fixtureCatalog(snapshot), version: '0.1.0', now: () => new Date(clock), monotonic: () => elapsed });
     const listener = await listen({ config, app: createApp({ service, config, mcpFetch: null }) });
     let closing = false;
     const close = async () => {
@@ -32,6 +33,7 @@ async function run(): Promise<void> {
     process.on('message', (message: { close?: boolean; ms?: number }) => {
       if (message.close === true) void close().catch(fail);
       else if (typeof message.ms === 'number') {
+        elapsed = Math.max(elapsed, message.ms);
         clock = message.ms;
         process.send?.({ clock });
       }

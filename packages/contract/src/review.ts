@@ -329,7 +329,6 @@ export const Cell = z
     /** Trusted reviews in the cell, or own reviews when scope is `mine`. */
     reviews: ReviewsBucket,
     /** Anonymous-stratum reviews in the cell; `0` when scope is `mine`. */
-    unverified_reviews: ReviewsBucket,
     /** Exact count when scope is `mine`, else null. */
     own_reviews: Count.nullable(),
     stats: Stats.nullable(),
@@ -345,7 +344,7 @@ export type Cell = z.infer<typeof Cell>;
  *
  * Checked here as well as stated in section 9: `breakdown` never holds a cell
  * with evidence `none`; with scope `mine` every cell has evidence `none` or
- * `own`, `groups` and `unverified_reviews` of `0` and an exact `own_reviews`;
+ * `own`, `groups` of `0` and an exact `own_reviews`;
  * with scope `all` no cell has evidence `own` or an `own_reviews` count.
  */
 export const ReviewsOutput = z
@@ -370,7 +369,6 @@ export const ReviewsOutput = z
         output.scope === 'mine'
           ? (cell.evidence === 'none' || cell.evidence === 'own') &&
             cell.groups === '0' &&
-            cell.unverified_reviews === '0' &&
             cell.own_reviews !== null
           : cell.evidence !== 'own' && cell.own_reviews === null;
       if (!consistent) ctx.addIssue({ code: 'custom', path });

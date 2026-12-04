@@ -11,7 +11,7 @@ function createBoundServer<Req extends typeof IncomingMessage, Res extends typeo
 ) {
   const options = typeof optionsOrListener === 'function' ? {} : optionsOrListener ?? {};
   const dispatch = typeof optionsOrListener === 'function' ? optionsOrListener : listener;
-  return createServer<Req, Res>(options, (incoming, outgoing) => {
+  return createServer<Req, Res>({ ...options, headersTimeout: 5_000, requestTimeout: 10_000, connectionsCheckingInterval: 1_000 }, (incoming, outgoing) => {
     // The adapter builds a URL before the app sees the request. Give it a
     // parseable authority while the app checks the untouched headersDistinct.
     const hosts = incoming.headersDistinct.host;

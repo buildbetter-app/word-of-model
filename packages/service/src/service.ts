@@ -9,13 +9,13 @@ import {
 import type {
   AuthState, Backend, Caller, HarnessId, Identity, ModelId, RegisterInput, ReviewsInput, Stratum,
 } from '@wom/contract';
-import { addUnverifiedBreakdown, aggregateReviews, breakdownKeys } from './aggregate.ts';
+import { aggregateReviews } from './aggregate.ts';
 import type { ServiceConfig } from './config.ts';
-import { ReviewsCache } from './limits.ts';
+import { PrefixLimit, ReviewsCache } from './limits.ts';
 import { mintId, mintToken, sha256 } from './secrets.ts';
 import type { Store } from './store/index.ts';
 import type { ReviewFilter } from './store/review-queries.ts';
-import { addDays, untilTomorrow, utcDay } from './time.ts';
+import { MINUTE_MS, addDays, untilTomorrow, utcDay } from './time.ts';
 
 type AuthContext = { caller: Caller | null; auth: AuthState };
 
@@ -28,7 +28,7 @@ export interface Service {
 interface Runtime {
   readonly status: StatusOutput;
   readonly snapshot: Snapshot;
-  readonly now: () => Date;
+  readonly monotonic: () => number;
   register(input: RegisterInput, prefix: string): Registered;
   view(caller: Caller): ReporterView;
   rotate(caller: Caller): TokenRotated;
@@ -69,8 +69,8 @@ function bodyHash(input: ReviewInput): string {
   return sha256(JSON.stringify(input, keys));
 }
 
-function implementation({ catalog, store, config, version, now = () => new Date() }: {
-  catalog: Catalog; store: Store; config: ServiceConfig; version: string; now?: () => Date;
+function implementation({ catalog, store, config, version, now = () => new Date(), monotonic }: {
+  catalog: Catalog; store: Store; config: ServiceConfig; version: string; now?: () => Date; monotonic?: () => number;
 }): Service {
   const snapshot = parseOutput(Snapshot, catalog.snapshot);
   if (snapshot.catalog_version !== catalog.version) throw new WomError('internal');
@@ -82,7 +82,10 @@ function implementation({ catalog, store, config, version, now = () => new Date(
     registration: config.registration, min_groups: config.minGroups,
     identity_modes: config.registration === 'open' ? ['anonymous', 'invite'] : config.registration === 'invite' ? ['invite'] : [],
   });
-  const cache = new ReviewsCache<ReviewsOutput>(config.reviewsCacheTtlS * 1000, REVIEWS_CACHE_MAX_ENTRIES);
+  const origin = now().getTime() - performance.now();
+  const tick = monotonic ?? (() => origin + performance.now());
+  const misses = new PrefixLimit(12, MINUTE_MS);
+  const cache = new ReviewsCache<{ epoch: string; output: ReviewsOutput }>(config.reviewsCacheTtlS * 1000, REVIEWS_CACHE_MAX_ENTRIES);
   store.reconcile(snapshot.redirects);
   store.startCounterMaintenance(now);
 
@@ -97,8 +100,8 @@ function implementation({ catalog, store, config, version, now = () => new Date(
     return canonical;
   }
   function reviews(caller: Caller | null, input: ReviewsInput): ReviewsOutput {
-    const ms = now().getTime();
-    const through = utcDay(ms);
+    const ms = tick();
+    const through = store.acceptDay(utcDay(now().getTime()));
     const filter: ReviewFilter = {
       model: input.model === undefined ? null : model(input.model),
       harness: input.harness === undefined ? null : harness(input.harness),
@@ -107,32 +110,36 @@ function implementation({ catalog, store, config, version, now = () => new Date(
     };
     // Resolved identifiers, applied defaults and the UTC date range form the key.
     const key = JSON.stringify(filter);
-    const cached = caller === null ? cache.get(key, ms) : undefined;
-    if (cached !== undefined) return cached;
-    const output = store.read(() => {
+    return store.read(() => {
+      const epoch = store.visibilityEpoch();
+      const cached = caller === null ? cache.get(key, ms) : undefined;
+      if (cached?.epoch === epoch) return cached.output;
       if (caller !== null) active(store.reporter(caller.reporter_id));
-      const totals = store.queryReviewTotals(filter, ids, caller?.reporter_id ?? null);
-      const result = aggregateReviews({
+      misses.record('*', ms);
+      const totals = store.queryReviewTotals(filter, ids, caller?.reporter_id ?? null, config.minGroups);
+      const output = aggregateReviews({
         filter, totals, scope: caller === null ? 'all' : 'mine', minGroups: config.minGroups,
         windowDays: input.window_days, catalogVersion: catalog.version,
       });
-      return caller === null
-        ? addUnverifiedBreakdown(result, store.queryUnverifiedCells(filter, ids, breakdownKeys(result)))
-        : result;
+      if (caller === null) cache.set(key, { epoch, output }, ms);
+      return output;
     });
-    if (caller === null) cache.set(key, output, ms);
-    return output;
+  }
+
+  function acceptedTime() {
+    const wall = now().getTime();
+    const day = store.acceptDay(utcDay(wall));
+    return { day, ms: Math.max(wall, Date.parse(day)) };
   }
 
   const runtime: Runtime = {
     status,
     snapshot,
-    now,
+    monotonic: tick,
     register({ invite_code }, prefix) {
       if (config.registration === 'closed') throw new WomError('registration_closed');
       if (config.registration === 'invite' && invite_code === undefined) throw new WomError('invite_required');
-      const ms = now().getTime();
-      const day = utcDay(ms);
+      const { day, ms } = acceptedTime();
       return store.write(() => {
         const identity = invite_code === undefined ? 'anonymous' : 'invite';
         let group: string | null = null;
@@ -180,8 +187,7 @@ function implementation({ catalog, store, config, version, now = () => new Date(
       if (key !== undefined && !key.success) throw new WomError('invalid_request', { fields: ['header'] });
       const idemHash = key === undefined ? null : sha256(`${caller.reporter_id}:${key.data}`);
       const hash = bodyHash(input);
-      const ms = now().getTime();
-      const today = utcDay(ms);
+      const { day: today, ms } = acceptedTime();
       return store.write(() => {
         const reporter = active(store.reporter(caller.reporter_id));
         const tier = stratum(reporter.identity);
@@ -255,6 +261,7 @@ export function createService(o: {
   config: ServiceConfig;
   version: string;
   now?: () => Date;
+  monotonic?: () => number;
 }): Service {
   try { return implementation(o); } catch { throw new WomError('internal'); }
 }
