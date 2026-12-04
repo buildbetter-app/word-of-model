@@ -10,7 +10,7 @@ export const MODEL_SLUG_PATTERN = /^[a-z0-9]+([._-][a-z0-9]+)*$/;
 
 export const MODEL_SLUG_MAX_LENGTH = 40;
 export const MODEL_SLUG_MAX_SEGMENTS = 6;
-/** At most this many segments may be all letters and longer than 2 letters. */
+/** At most this many segments may contain three or more letters. */
 export const MODEL_SLUG_MAX_LONG_ALPHA_SEGMENTS = 3;
 /** A moving alias cannot be reviewed, so a slug may not end in this segment. */
 export const MODEL_SLUG_FORBIDDEN_LAST_SEGMENT = 'latest';
@@ -21,7 +21,7 @@ export type SlugRule = (typeof SLUG_RULES)[number];
 
 export type SlugLint = { ok: boolean; violations: SlugRule[] };
 
-const LONG_ALPHA_SEGMENT = /^[a-z]{3,}$/;
+const LONG_ALPHA_SEGMENT = /[a-z][0-9]*[a-z][0-9]*[a-z]/;
 
 /**
  * Checks the slug part of a model id (the text after the slash).

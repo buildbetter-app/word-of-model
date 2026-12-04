@@ -30,10 +30,13 @@ export function makeReport(o: {
     }
   }
   const details = [...rejected.values()].sort((a, b) => compare(a.source, b.source) || compare(a.reason, b.reason) || compare(a.raw, b.raw));
+  const candidates = proposals.candidates.map(({ id, flags }) => ({
+    length: id.length, sha256_prefix: sha256(id).slice(0, 12), flags,
+  }));
   const report = {
     changed, catalog_version: next.catalog_version, new_candidates: proposals.candidates.length, sources,
     models_changed: changedModels, needs_acknowledgement: models.acknowledgements,
-    models_with_unknown_status: models.unknownStatus, candidates: proposals.candidates, rejected: details,
+    models_with_unknown_status: models.unknownStatus, candidates, rejected: details,
   };
   const summary = ['# Catalog refresh', '', `Snapshot changed: ${changed ? 'yes' : 'no'}.`, '', '## Sources', ''];
   for (const source of sources) {
@@ -47,8 +50,9 @@ export function makeReport(o: {
   section('Models changed', changedModels.map(id => `\`${id}\``));
   section('Needs acknowledgement', models.acknowledgements.map(({ id, fields }) => `\`${id}\`: ${fields.map(field => `\`${field}\``).join(', ')}`));
   section('Models with an unknown status', models.unknownStatus.map(id => `\`${id}\``));
-  section('New candidates', proposals.candidates.map(({ id, aliases, flags }) =>
-    [`\`${id}\``, ...aliases.map(alias => `\`${alias}\``), ...flags.map(flag => `\`${flag}\``)].join(' ')));
+  section(`New candidates (${candidates.length})`, candidates.map(({ length, sha256_prefix, flags }) =>
+    [`length ${length}, SHA-256 prefix \`${sha256_prefix}\``, ...flags.map(flag => `\`${flag}\``)].join(' ')));
+  summary.push('', 'Run `pnpm catalog:propose` locally to write the candidate identifiers to `.cache/wom/proposals.json`.');
   section('Unmapped or rejected upstream strings', details.map(({ source, reason, length, sha256_prefix }) =>
     `\`${source}\` / \`${reason}\`: length ${length}, SHA-256 prefix \`${sha256_prefix}\``));
   const publicReport = { ...report, rejected: details.map(({ source, reason, length, sha256_prefix }) => (

@@ -38,20 +38,18 @@ jobs:
         run: |
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts
-      - name: Propose candidates and refresh the snapshot
+      - name: Refresh the snapshot and count new candidates
         id: refresh
         run: |
           pnpm catalog:check
-          pnpm catalog:propose
           pnpm catalog:refresh
           if [[ -n "$(git status --porcelain=v1 --untracked-files=all -- catalog/registry)" ]]; then
             printf '%s\n' 'Refresh must not edit the registry.' >&2
             exit 1
           fi
-          candidates=$(node e2e/checks/refresh-candidate.ts)
           printf 'base=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if git diff --quiet -- catalog/snapshot.json; then
-            printf 'Snapshot unchanged. Registry proposals in the public report: %s.\n' "$candidates"
+            printf '%s\n' 'Snapshot unchanged. Run pnpm catalog:propose locally to see new candidate identifiers.'
             printf '%s\n' 'changed=false' >> "$GITHUB_OUTPUT"
           else
             printf '%s\n' 'changed=true' >> "$GITHUB_OUTPUT"

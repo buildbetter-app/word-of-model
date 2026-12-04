@@ -41,6 +41,7 @@ try {
   writeFileSync(body, [
     '# Catalog refresh', '', `Catalog version: \`${snapshot.catalog_version}\`.`, '',
     `Snapshot SHA-256: \`${digest}\`.`, '', ...sources, '',
+    'Run `pnpm catalog:propose` locally to write the candidate identifiers to `.cache/wom/proposals.json`.', '',
   ].join('\n'));
   console.log(`bot/catalog-refresh-${digest.slice(0, 12)}`);
 } catch {
