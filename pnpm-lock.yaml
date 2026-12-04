@@ -183,9 +183,6 @@ settings:
 
 catalogs:
   default:
-    '@hono/node-server':
-      specifier: 2.1.11
-      version: 2.1.11
     '@modelcontextprotocol/client':
       specifier: 2.4.0
       version: 2.4.0
@@ -307,9 +304,6 @@ importers:
 
   packages/service:
     dependencies:
-      '@hono/node-server':
-        specifier: 'catalog:'
-        version: 2.1.11(hono@4.13.23)
       '@wom/catalog':
         specifier: workspace:*
         version: link:../catalog
@@ -480,12 +474,6 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
-
-  '@hono/node-server@2.1.11':
-    resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      hono: ^4 || ^5.0.0-0
 
   '@modelcontextprotocol/client@2.4.0':
     resolution: {integrity: sha512-LgrD2OphHuG12vfKFKz6SOnq7bKHQmhGJIAYdD+MZBn2npHEyry6uD8zvktodtl5CQM85MO0anUyD9JwmUmxww==}
@@ -764,10 +752,6 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
-
-  '@hono/node-server@2.1.11(hono@4.13.23)':
-    dependencies:
-      hono: 4.13.23
 
   '@modelcontextprotocol/client@2.4.0':
     dependencies:

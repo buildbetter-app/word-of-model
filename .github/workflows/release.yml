@@ -1,0 +1,82 @@
+name: Draft release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      commit: ${{ steps.package.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify release bundles and end-to-end suite
+        run: bash e2e/checks/verify.sh
+      - name: Build and smoke-test the container (E15)
+        run: |
+          docker build --tag wom-release:local .
+          node e2e/checks/container.ts wom-release:local
+      - name: Upload transcripts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e
+          path: e2e/artifacts/
+          if-no-files-found: warn
+      - name: Package the verified bytes
+        id: package
+        run: |
+          bash e2e/checks/release-assets.sh "$GITHUB_REF_NAME"
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-release-assets
+          path: |
+            .cache/wom/release-assets/word-of-model-*.tgz
+            .cache/wom/release-assets/SHA256SUMS
+          include-hidden-files: true
+          if-no-files-found: error
+
+  draft:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: verified-release-assets
+          path: release-assets/
+      - name: Attach artifacts to a draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_COMMIT: ${{ needs.verify.outputs.commit }}
+        run: |
+          cd release-assets
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha) == "$VERIFIED_COMMIT" ]]
+          sha256sum --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "word-of-model-${GITHUB_REF_NAME#v}.tgz" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" \
+            --notes 'Source-built bundle. See SHA256SUMS for the attached artifacts.'

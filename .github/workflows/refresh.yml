@@ -1,0 +1,130 @@
+name: Catalog refresh
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-refresh
+  cancel-in-progress: false
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      changed: ${{ steps.refresh.outputs.changed }}
+      base: ${{ steps.refresh.outputs.base }}
+      candidate: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          # catalog:check requires refs/remotes/origin/main as its append-only baseline.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Refresh the snapshot and count new candidates
+        id: refresh
+        run: |
+          pnpm catalog:check
+          pnpm catalog:refresh
+          if [[ -n "$(git status --porcelain=v1 --untracked-files=all -- catalog/registry)" ]]; then
+            printf '%s\n' 'Refresh must not edit the registry.' >&2
+            exit 1
+          fi
+          printf 'base=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if git diff --quiet -- catalog/snapshot.json; then
+            printf '%s\n' 'Snapshot unchanged. Run pnpm catalog:propose locally to see new candidate identifiers.'
+            printf '%s\n' 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      # Workflow-token PR checks require a maintainer to approve the run.
+      - name: Verify the proposed change before opening a pull request
+        if: steps.refresh.outputs.changed == 'true'
+        run: bash e2e/checks/verify.sh refresh
+      - name: Stage the two handoff files
+        if: steps.refresh.outputs.changed == 'true'
+        run: |
+          mkdir -- "$RUNNER_TEMP/wom-refresh-upload"
+          cp -- catalog/snapshot.json .cache/wom/candidate-summary.json "$RUNNER_TEMP/wom-refresh-upload/"
+      - name: Upload the verified snapshot and candidate summary
+        id: upload
+        if: steps.refresh.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-catalog-refresh
+          path: ${{ runner.temp }}/wom-refresh-upload
+          if-no-files-found: error
+      - name: Upload report and end-to-end evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: refresh-evidence
+          path: |
+            .cache/wom/refresh-public-report.json
+            e2e/artifacts/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  propose-pr:
+    needs: refresh
+    if: needs.refresh.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the validated base to be current main
+        env:
+          CANDIDATE_BASE: ${{ needs.refresh.outputs.base }}
+        run: |
+          if [[ "$CANDIDATE_BASE" != "$(git rev-parse HEAD)" ]]; then
+            printf '%s\n' 'Catalog refresh base changed.' >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install trusted checkout dependencies
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.refresh.outputs.candidate }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/wom-refresh-candidate
+      - name: Check downloaded bytes against the trusted registry
+        id: candidate
+        run: |
+          branch=$(node e2e/checks/refresh-artifact.ts "$RUNNER_TEMP/wom-refresh-candidate" "$RUNNER_TEMP/wom-refresh-body.md")
+          corepack pnpm catalog:check
+          printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
+      - name: Open the review-only pull request for this snapshot
+        env:
+          REFRESH_TOKEN: ${{ github.token }}
+          CANDIDATE_BRANCH: ${{ steps.candidate.outputs.branch }}
+        run: |
+          git add -- catalog/snapshot.json
+          node e2e/checks/refresh-publish.ts "$CANDIDATE_BRANCH" "$RUNNER_TEMP/wom-refresh-body.md"

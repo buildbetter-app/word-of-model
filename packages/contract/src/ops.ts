@@ -133,9 +133,9 @@ export type LookupOutput = z.infer<typeof LookupOutput>;
 
 /** A benchmark result with its rank among all snapshot rows of the same benchmark and benchmark version. 1 is best. */
 export const ResultRow = BenchmarkResult.extend({
-  rank: z.int().min(1),
+  rank: z.int().min(1).max(Number.MAX_SAFE_INTEGER),
   /** How many rows that is. */
-  of: z.int().min(1),
+  of: z.int().min(1).max(Number.MAX_SAFE_INTEGER),
 }).superRefine((row, ctx) => {
   if (row.rank > row.of) ctx.addIssue({ code: 'custom', path: ['rank'] });
 });

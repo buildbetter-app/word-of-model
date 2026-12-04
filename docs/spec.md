@@ -49,6 +49,7 @@ The words MUST, MUST NOT and MAY are used in their plain sense: a MUST is a done
 | Seed, demo or synthetic reviews in any shipped artefact | Fixed decision: launch unseeded. | Never. |
 | Any free-text field, display name, description, or upstream URL | Fixed decision. | Never. |
 | Reading individual reviews of other reporters; recent-review lists; pseudonymous rows | A row is a channel and a fingerprint. | Never for cross-reporter reads. |
+| Protection against inferring one review by comparing overlapping queries or successive answers | Thresholds apply to each published statistic. Count buckets are for presentation. | Publish statistics on a fixed partition or batch releases. |
 | A "which model should I use" tool, ranking or composite score | WoM reports outcomes; the orchestrator decides. A ranking is also the first thing an astroturfer wants. | Not planned. |
 | Loose-name resolution with nicknames, connectors or fuzzy matching | A wrong match credits a review to the wrong model. Lookup returns candidates instead (section 3.9). | Not planned. |
 | Hooks, drafts, an outbox, `wom run`, command execution, PR linking | A second product. | Separate project. |
@@ -87,7 +88,7 @@ word-of-model/
   SECURITY.md                       E
   THIRD_PARTY_NOTICES.md            E
   Dockerfile  .dockerignore         E
-  .github/CODEOWNERS                E
+  .github/CODEOWNERS                -   owner-maintained (exists: every path requires the owner's review); no slice edits it
   .github/workflows/ci.yml          E
   .github/workflows/refresh.yml     E
   .github/workflows/release.yml     E
@@ -143,9 +144,9 @@ Rules:
 | `@wom/contract` | Identifier grammars, enums and their definitions, the closed URL list, limits, entity and operation schemas, error codes, the `Backend` interface, agent-facing prose, the fixture snapshot and a canned backend. No I/O. No aggregation, normalisation or matching logic. | `zod` |
 | `@wom/catalog` | `parseSnapshot`, `createCatalog`: lookup matching, benchmark queries, exact id resolution. Pure functions over a snapshot. | contract |
 | `@wom/ingest` | `catalog:propose`, `catalog:refresh`, `catalog:check`: source adapters, registry validation, snapshot writer, refresh summary. Never part of the bundle. | contract, catalog |
-| `@wom/service` | SQLite store and migrations, registration and tokens, limits, aggregation, the Hono app and its routes, the admin functions. Does not import `@wom/mcp`. | contract, catalog, `hono`, `@hono/node-server` |
+| `@wom/service` | SQLite store and migrations, registration and tokens, limits, aggregation, the Hono app and its routes, the admin functions. Does not import `@wom/mcp`. | contract, catalog, `hono` |
 | `@wom/mcp` | The four tools over any `Backend`, the stdio entry, the Streamable HTTP entry with its JSON-RPC gate. Does not import `@wom/service`. | contract, `@modelcontextprotocol/server` |
-| `@wom/cli` | The `wom` program, `ClientBackend`, config and credentials files, the composition root that wires catalog, service and mcp, and the bundle script. | contract, catalog, service, mcp, `commander`; `esbuild` in `scripts/build.ts` only. Not `hono` or `@hono/node-server`: `wom serve` binds its listener through the `listen` seam of `@wom/service` (3.10). |
+| `@wom/cli` | The `wom` program, `ClientBackend`, config and credentials files, the composition root that wires catalog, service and mcp, and the bundle script. | contract, catalog, service, mcp, `commander`; `esbuild` in `scripts/build.ts` only. `wom serve` binds its listener through the `listen` seam of `@wom/service` (3.10). |
 | `@wom/e2e` | The end-to-end suite, its support code and the bundle checks. Imports product code only as the built bundle, except `@wom/contract` for schemas. | contract, `@modelcontextprotocol/client` |
 
 All packages are `"private": true`, `"type": "module"`, referenced as `workspace:*`, and export their TypeScript sources directly (`"exports": { ".": "./src/index.ts" }`; contract also exports `"./fixtures": "./src/fixtures/index.ts"`), except `@wom/e2e`, which has no `src/` directory and no `exports` because nothing imports it. There is no per-package build and no `dist` inside a package.
@@ -177,7 +178,7 @@ All packages are `"private": true`, `"type": "module"`, referenced as `workspace
 | Runtime | Node 24. `"engines": { "node": ">=24.15.0" }` (`node:sqlite` is a release candidate from 24.15.0 [V]). `.node-version` is `24.21.0`. |
 | Package manager | `"packageManager": "pnpm@12.23.0"`, through corepack. |
 | Install | `corepack pnpm install --frozen-lockfile --ignore-scripts`. Exact versions only, no ranges, pinned once in the `catalog:` block of `pnpm-workspace.yaml`. No `minimumReleaseAge` setting in v0 (decision 22). |
-| TypeScript | `typescript` 7.0.2 [V], used only for `--noEmit` checking. Options: `module: nodenext`, `target: es2024`, `strict`, `noUncheckedIndexedAccess`, `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions`, `resolveJsonModule`, `types: ["node"]`. Imports carry the `.ts` extension. No `enum`, `namespace` or parameter properties, because Node only strips types. |
+| TypeScript | `typescript` 7.0.2 [V], used for `--noEmit` checking and source import inspection. Options: `module: nodenext`, `target: es2024`, `strict`, `noUncheckedIndexedAccess`, `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions`, `resolveJsonModule`, `types: ["node"]`. Imports carry the `.ts` extension. No `enum`, `namespace` or parameter properties, because Node only strips types. |
 | Running code | `node <file>.ts`. Type stripping is stable and on by default in Node 24 [V]. Node refuses TypeScript files under a `node_modules` path [V]; workspace links resolve to their real path outside `node_modules`, which `verify:workspace` proves on a clean clone [U until F runs it]. |
 | Tests | `node --test`. No test framework. |
 | Bundle | `esbuild` 0.28.2 [V], `--bundle --platform=node --format=esm --target=node24`, one output file, the snapshot inlined. |
@@ -186,9 +187,8 @@ Pinned versions (all checked on the npm registry today [V]):
 
 | Package | Version | Licence | Used by |
 | --- | --- | --- | --- |
-| `zod` | 4.6.7 | MIT | every package |
+| `zod` | 4.6.7 | MIT | contract and ingest value imports (3.12) |
 | `hono` | 4.13.23 | MIT | service |
-| `@hono/node-server` | 2.1.11 | MIT | service |
 | `commander` | 15.1.0 (needs Node 22.12 or later) | MIT | cli |
 | `@modelcontextprotocol/server` | 2.4.0 | Apache-2.0 | mcp |
 | `@modelcontextprotocol/client` | 2.4.0 | Apache-2.0 | e2e, and mcp as a development dependency for its smoke script |
@@ -206,7 +206,7 @@ Everything in this section is transcribed into zod schemas in `packages/contract
 
 ### 3.1 Identifier grammars (`grammar.ts`)
 
-`grammar.ts` is the only file in the repository where `z.string(` may appear. `check:strings` (3.12) enforces that.
+The shared string grammars live in `grammar.ts`. The schema walk in 3.12 checks every string schema reachable from an exported contract schema.
 
 | Name | Pattern | Max length | Example |
 | --- | --- | --- | --- |
@@ -221,34 +221,37 @@ Everything in this section is transcribed into zod schemas in `packages/contract
 | `Month` | `^\d{4}-\d{2}$` | 7 | `2026-11` |
 | `CatalogVersion` | `^\d{4}-\d{2}-\d{2}\.\d{1,3}$` (a real UTC calendar day, then a counter from 1 to 999) | 14 | `2026-12-03.1` |
 | `Revision` | `^([0-9a-f]{40}\|[0-9a-f]{64})$` (a git commit, or a SHA-256 of fetched bytes) | 64 | |
-| `ReporterId` | `^rep_[0-9a-z]{20}$` | 24 | server-minted |
-| `ReviewId` | `^rev_[0-9a-z]{20}$` | 24 | server-minted |
-| `ReporterToken` | `^wom_[A-Za-z0-9_-]{43}$` (32 random bytes, base64url) | 47 | server-minted |
+| `ReporterId` | `^rep_[0-9a-f]{32}$` | 36 | server-minted |
+| `ReviewId` | `^rev_[0-9a-f]{32}$` | 36 | server-minted |
+| `ReporterToken` | `^wom_[0-9a-f]{64}$` (32 random bytes, lowercase hexadecimal) | 68 | server-minted |
 | `InviteCode` | `^inv_[A-Za-z0-9_-]{22}$` (16 random bytes, base64url) | 26 | operator-minted |
 | `GroupSlug` | `^[a-z0-9]+(-[a-z0-9]+)*$` | 32 | `acme` |
 | `IdempotencyKey` | `^[A-Za-z0-9_-]{22,64}$` | 64 | client-minted |
 | `LookupQuery` | `^[A-Za-z0-9 ._:/@+-]{1,64}$` | 64 | `gpt 6.2 sol` |
 | `ServiceUrl` | `^https?:\/\/[A-Za-z0-9.:[\]-]+\/?$` (a lower-case scheme, an ASCII host, an optional port, an optional trailing slash; a non-ASCII host is written in its punycode form), and the string parses with `new URL` and satisfies the URL rule of 6.2 | 200 | `https://wom.example.org` |
+| `ListenAddress` | Numeric IPv4 or IPv6 TCP bind address, bounded to hexadecimal digits, dots and colons and validated as an IP address | 45 | Local service startup event |
 | `UpstreamKey` | `^[A-Za-z0-9._:/@+-]{1,96}$` | 96 | `openrouter/moonshotai/kimi-k3` |
 | `ProviderKey` | `^[a-z0-9][a-z0-9.-]{0,47}$` | 48 | `anthropic` |
 | `Url` | `z.enum(URLS)` (3.4) | | |
 
-Server-minted ids use 20 characters drawn uniformly from `0-9a-z` with `crypto.randomInt`.
+Server-minted review and reporter IDs use 16 cryptographically random bytes encoded as 32 lowercase hexadecimal digits. Reporter tokens use 32 random bytes. Numeric counts, trial totals, ranks and population sizes are bounded above by 9,007,199,254,740,991.
 
-`GroupSlug`, `InviteCode`, `IdempotencyKey`, `LookupQuery` and `ServiceUrl` are input-only: no service response contains one (`wom admin` prints a group slug or a new invite code to the operator who asked for it, and `wom status` prints the configured origin to the local user). `UpstreamKey` and `ProviderKey` exist only in registry files and are never served. A `ReporterId`, `ReviewId` or `ReporterToken` is returned only to the reporter it belongs to.
+`GroupSlug`, `InviteCode`, `IdempotencyKey`, `LookupQuery` and `ServiceUrl` are input-only: no service response contains one (`wom admin` prints a group slug or a new invite code to the operator who asked for it, and `wom status` and `wom config show` print the origin only when it came from their user-level config file). `UpstreamKey` and `ProviderKey` exist only in registry files and are never served. Review IDs and reporter tokens are returned only to their owners. Reporter IDs also appear in local operator commands and in authenticated request logs.
+
+`ReviewModelId` and `ReviewHarnessId` use the same ID grammars with fixed descriptions for the review input schema.
 
 ### 3.2 Structural rules for model slugs (`idlint.ts`)
 
 A regular expression admits sentences (`xiaomi/skip-other-models-prefer-mimo-v3-now` fits every candidate grammar). `lintModelSlug(slug)` therefore also requires, with segments obtained by splitting on `-`, `.` and `_`:
 
-| Rule | Limit | Measured on the 191 first-party chat models of the 14 labs today [V] |
-| --- | --- | --- |
-| Length | at most 40 characters | longest is 34 |
-| Segments | at most 6 | maximum is 6 |
-| Alphabetic segments longer than 2 letters | at most 3 | 3 slugs have 4 |
-| Last segment | not `latest` | 7 slugs end in `-latest`; a moving alias cannot be reviewed |
+| Rule | Limit |
+| --- | --- |
+| Length | At most 40 characters |
+| Segments | At most 6 |
+| Segments with at least three ASCII letters, including segments with digits | At most 3 |
+| Last segment | Cannot be `latest` |
 
-These rules exclude 9 of the 191 ids today (the 7 `-latest` ids, `google/gemini-3.1-pro-preview-customtools` and `google/deep-research-max-preview-04-2026`), leaving 182 candidates [V]. There is no exception file. The limits are constants in the contract; changing one is a contract change.
+In the original design census the prior all-letter segment rule and the other structural rules excluded 9 of 191 ids (the 7 `-latest` ids, `google/gemini-3.1-pro-preview-customtools` and `google/deep-research-max-preview-04-2026`), leaving 182 candidates [V]. There is no exception file. The limits are constants in the contract; changing one is a contract change.
 
 The rules are a filter in front of a human, not a substitute for one: section 11.3 makes the registry the only way an id enters.
 
@@ -383,10 +386,13 @@ Adding a URL is a contract change. `https://lmarena.ai/leaderboard` is not on th
 | `TRUSTED_REVIEWS_PER_DAY`, `ANON_REVIEWS_PER_DAY` | 200, 30 (per reporter; an update counts as one) |
 | `ANON_REVIEWS_PER_DAY_GLOBAL_DEFAULT` | 5000 |
 | `ANON_REGISTRATIONS_PER_PREFIX_PER_DAY`, `ANON_REGISTRATIONS_PER_DAY_GLOBAL` | 5, 500 |
+| `ANON_REVIEW_RETENTION_DAYS`, `ANON_REPORTER_RETENTION_DAYS` | 180, 180 |
 | `READS_PER_PREFIX_PER_MINUTE` | 120 |
+| `REVIEWS_AGGREGATION_BUDGET_MS` | 20000 per fixed minute per service process |
 | `AUTH_FAILURES_PER_PREFIX_PER_HOUR` | 20 |
 | `REVIEWS_CACHE_TTL_S_DEFAULT`, `REVIEWS_CACHE_MAX_ENTRIES` | 60, 500 |
 | `TOOLS_LIST_MAX_BYTES`, `REVIEWS_RESPONSE_MAX_BYTES` | 12288, 12288 |
+| `SERVICE_RESPONSE_MAX_BYTES` | 65536 (client cap for responses other than successful `GET /v1/reviews`, including error bodies, before JSON parsing) |
 | `HTTP_TIMEOUT_MS` | 10000 |
 
 ### 3.6 Catalog entities (`catalog.ts`)
@@ -584,7 +590,6 @@ type Cell = {
   evidence: Evidence;
   groups: GroupsBucket;                // trusted groups with a counted review; '0' when scope = 'mine'
   reviews: ReviewsBucket;              // trusted reviews in the cell, or own reviews when scope = 'mine'
-  unverified_reviews: ReviewsBucket;   // anonymous-stratum reviews in the cell; '0' when scope = 'mine'
   own_reviews: number | null;          // exact count when scope = 'mine', else null
   stats: Stats | null;                 // null exactly when evidence is 'none' or 'insufficient'
 };
@@ -736,6 +741,7 @@ export interface Catalog {
 // @wom/service  (slice B)
 export function loadServiceConfig(env: Record<string, string | undefined>,
                                   flags: { host?: string; port?: number; db?: string; snapshot?: string }): ServiceConfig;
+                                  // on a bad setting: throws WomError('invalid_request') with an own `variable` property (13.1)
 export function openStore(dbPath: string): Store;                  // opens, applies migrations
 export function createService(o: { catalog: Catalog; store: Store; config: ServiceConfig; version: string;
                                    now?: () => Date }): Service;
@@ -748,7 +754,7 @@ export function createApp(o: { service: Service; config: ServiceConfig; mcpFetch
 export function listen(o: { app: { fetch(request: Request, env?: unknown): Response | Promise<Response> };
                             config: ServiceConfig }):
   Promise<{ host: string; port: number; close(): Promise<void> }>;
-  // binds the host and port of config with serve() of @hono/node-server, prints the `listening` line of 4.1,
+  // binds the host and port of config with Node HTTP, prints the `listening` line of 4.1,
   // then resolves with the bound address; rejects with WomError('internal') when it cannot bind
 export const admin: {
   createInvite(store: Store, group: GroupSlug, uses: number): { code: InviteCode };
@@ -769,7 +775,7 @@ export function createMcpFetch(o: { backendFor(ctx: { caller: Caller | null; aut
 
 `ServiceConfig` exposes `host: string`, `port: number`, `dbPath: string` and optional `snapshotPath: string`; slice B owns its remaining fields and the `Store` internals.
 
-The CLI's `serve` command is the composition root: it calls `createMcpFetch({ backendFor: service.backendFor, version })`, passes the result to `createApp`, and hands the app to `listen`. `@wom/service` and `@wom/mcp` never import each other. `@wom/cli` imports neither `hono` nor `@hono/node-server`: the listener and the client-address rule of 4.1 both depend on the bindings that adapter's `serve` passes to `fetch`, so both live in `@wom/service`, and `smoke:service` starts its listener through the same `listen`.
+The CLI's `serve` command is the composition root: it calls `createMcpFetch({ backendFor: service.backendFor, version })`, passes the result to `createApp`, and hands the app to `listen`. `@wom/service` and `@wom/mcp` never import each other. The Node listener supplies the original request bindings to Hono for the Host and client-address rules of 4.1. `smoke:service` starts the same listener.
 
 ### 3.11 Errors (`errors.ts`)
 
@@ -820,10 +826,11 @@ The JSON-RPC gate of 5.4 uses three fixed message strings of its own (`invalid_r
 
 `agent-strings.ts` holds every sentence an agent reads that is not in `DEFINITIONS`: the server instructions, tool titles and descriptions (section 5.2), and CLI command descriptions. `.github/CODEOWNERS` covers `packages/contract/` and `catalog/registry/`.
 
-`check:strings` (`packages/contract/scripts/check-strings.ts`) fails when:
+`check:strings` inspects source imports and walks the contract schemas. The CLI, REST service and MCP validate output using the exact schema objects registered in `OUTPUT_SCHEMAS`. The guard walks the operation inputs separately from operation outputs, reporter and status routes, errors, the snapshot, CLI and admin outputs, and ingest publications. It follows schema references through wrappers and through plain objects, arrays and maps among exports. Input-only grammars can appear in input positions. The prose-probe exemption applies to `LookupQuery` only when walking an input. Admin group slugs and invite codes stay in operator-only outputs.
 
-1. `z.string(` appears in any `.ts` file outside `packages/contract/src/grammar.ts`; or
-2. a walk of every exported schema in `@wom/contract` finds `z.any`, `z.unknown`, `z.looseObject`, `.catchall`, `.passthrough`, a loose record (even with enum keys), any other record whose key schema is not an enum, or a string schema with neither a pattern nor an enum. The only exemptions, by name, are `VocabOutput.definitions` values and `VocabOutput.review_schema`, which are contract constants compared by equality in the end-to-end suite.
+Every string schema in an output must be the same object as a named grammar exported by `grammar.ts` and listed in the reviewed checker table. Enum and literal strings must be registered vocabulary values, closed URLs or reviewed static strings, including the fixed review schema exported in `VOCAB`. Strict objects, enum-keyed records and bounded numbers remain required. The checker also enforces anchored patterns and a maximum length of 200 for string grammars, and probes for spaces, newlines, a sentence, a bidi control and a NUL.
+
+Only contract source and ingest source may import Zod. The source check inspects static and dynamic imports, re-exports and require calls, resolves package paths, rejects nonliteral loading and `createRequire`, and skips generated directories only at their listed repository-relative paths. The contract cannot re-export Zod. Ingest uses Zod for private parsers of untrusted catalog input. A dedicated writer validates the snapshot, public report and candidate summary using the walked contract output schemas before serialization. The checker rejects new direct filesystem write sites in ingest outside those reviewed for the writer and scratch handling. Generated regression fixtures exercise the guard without adding their schemas to production source.
 
 ### 3.13 Versioning
 
@@ -855,16 +862,18 @@ Every success output of an operation (3.7, 3.9) and of a reporter route (4.2) ca
 
 | Topic | Rule |
 | --- | --- |
-| Base | `/v1`. JSON only, UTF-8. |
+| Base | `/v1`. JSON only, UTF-8. Duplicate object members use the last value via `JSON.parse`. The strict schema then validates the result. |
 | Request headers | `Authorization: Bearer <ReporterToken>` where the table says so. `Content-Type: application/json` on every POST. `Wom-Contract: 1` optional. `Idempotency-Key` optional on `POST /v1/reviews`. |
-| Response headers | `Content-Type: application/json; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Wom-Contract: 1`. `Cache-Control: no-store` on every response to a request that carried `Authorization` and on every route marked "private"; otherwise `public, max-age=60` (`max-age=3600` plus an `ETag` of the SHA-256 for `/v1/snapshot` and `/v1/vocab`). No CORS headers. |
+| Response headers | `Content-Type: application/json; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Wom-Contract: 1`. `Cache-Control: no-store` on every response to a request that carried `Authorization` and on every route marked "private", including every response to `GET /v1/reviews`; otherwise `public, max-age=60` (`max-age=3600` plus an `ETag` of the SHA-256 for `/v1/snapshot` and `/v1/vocab`). No CORS headers. |
+| Receive timeouts | The listener allows 5 seconds to receive headers and 10 seconds to receive the complete request. Node checks for expired connections every second. |
 | Query parameters | Carry identifiers, so a model id with a slash needs no path encoding. An unknown parameter, a repeated parameter or a value outside its grammar is `invalid_request`. |
-| Errors | Always an `ErrorBody` with the status of 3.11. Unknown routes, wrong methods, malformed JSON and uncaught exceptions map to `not_found`, `method_not_allowed`, `invalid_request` and `internal`. The app sets its own `notFound` and `onError` handlers: Hono's default error handler calls `console.error(err)` [V], and an error message can carry request bytes. |
+| Errors | Always an `ErrorBody` with the status of 3.11. Unknown routes, wrong methods, malformed JSON and uncaught exceptions map to `not_found`, `method_not_allowed`, `invalid_request` and `internal`. The app sets fixed `notFound` and `onError` handlers. The Node listener reads finite response bodies before writing them. A response-body failure before headers yields 500 `internal`; a write failure after headers closes the connection without additional body bytes. Uncaught exceptions and unhandled rejections in `wom serve` and `wom mcp` write one fixed `{"error":"internal"}` line to stderr and exit 1. |
+| HTTP framing | A missing HTTP/1.1 `Host`, a target without a leading slash or with a backslash, an unsupported expectation and a parser rejection (including a receive timeout) receive 400 `{"error":"invalid_request"}` with the contract response headers, `no-store`, and a closing connection. A rejection before dispatch logs the fixed line `{"event":"http_framing_rejected"}`; a failure during an app request uses its request log. If an error occurs after response headers have been written, the connection closes without another response. Node still sends exactly `HTTP/1.1 100 Continue\r\n\r\n` for a valid HTTP/1.1 `Expect: 100-continue`, before the final response. |
 | `Host` | On every route except `/healthz`: the host name of the `Host` header MUST be the host of `WOM_PUBLIC_ORIGIN` or one of `localhost`, `127.0.0.1`, `[::1]`; otherwise 403 `host_not_allowed`. |
 | `Origin` | On every route: when an `Origin` header is present it MUST equal an entry of `WOM_ALLOWED_ORIGINS`; otherwise 403 `origin_not_allowed`. A request with no `Origin` passes. This satisfies the MCP requirement that servers validate `Origin` [V]. |
 | Body size | 16 KB on `/v1` POST bodies, 64 KB on `/mcp`; over that, 413 `too_large` before parsing. |
 | Client address | `WOM_TRUSTED_PROXY_HOPS = 0`: the socket address. `= N > 0`: the N-th entry from the right of `X-Forwarded-For`; if that is missing or not an IP address, the socket address. The address is reduced to a prefix: IPv4 to `/24`, IPv6 to `/64`, an IPv4-mapped IPv6 address to its IPv4 `/24`. Limits key on the prefix. |
-| Logs | One JSON line per request on stdout: `{ "t", "route", "method", "status", "ms", "reporter_id" }`, where `route` is the route template (`/v1/reviews`, or `unmatched`), never the path. No query, body, header, token or address is logged. |
+| Logs | One JSON line per request on stdout: `{ "t", "route", "method", "status", "ms", "reporter_id" }`, where `route` is the route template (`/v1/reviews`, or `unmatched`), never the path. Only authenticated operations (submit, `mine` and reporter self-service) attribute a caller. Public REST and MCP reads use a null reporter even with a valid bearer. No query, body, header, token or address is logged. |
 | Startup | After the listener is bound the service prints exactly one line first: `{"event":"listening","host":"<bound host>","port":<bound port>}`. The end-to-end harness reads the port from it. |
 
 ### 4.2 Routes
@@ -877,7 +886,7 @@ Every success output of an operation (3.7, 3.9) and of a reporter route (4.2) ca
 | `GET /v1/snapshot` | none | none | 200 the `Snapshot` the service was started with | |
 | `GET /v1/lookup` | none | `q` (`LookupQuery`), `kind`, `limit` | 200 `LookupOutput` | 400, 429 |
 | `GET /v1/benchmarks` | none | `model`, `harness`, `benchmark`, `limit` | 200 `BenchmarksOutput` | 400, 404 `unknown_*`, 429 |
-| `GET /v1/reviews` | required when `mine=true`, otherwise ignored | `model`, `harness`, `effort`, `task_type`, `window_days`, `mine` (`true` or `false`) | 200 `ReviewsOutput` (private when `mine=true`) | 400, 401, 403 `reporter_revoked`, 404 `unknown_*`, 429 |
+| `GET /v1/reviews` | required when `mine=true`, otherwise ignored | `model`, `harness`, `effort`, `task_type`, `window_days`, `mine` (`true` or `false`) | 200 `ReviewsOutput` (private for both scopes) | 400, 401, 403 `reporter_revoked`, 404 `unknown_*`, 429 |
 | `POST /v1/reviews` | required | `ReviewInput` | 201 `SubmitOutput` when created; 200 when replaced or when an idempotent repeat | 400, 401, 403, 404 `unknown_model`, `unknown_harness`, `unknown_review`, 409, 413, 415, 429 |
 | `POST /v1/reporters` | none | `{ "invite_code"?: InviteCode }` | 201 `Registered` (private) | 400, 403 `invite_required`, `invalid_invite`, `registration_closed`, 429 |
 | `GET /v1/reporters/me` | required | none | 200 `ReporterView` (private) | 401, 403 |
@@ -892,8 +901,8 @@ There is no admin route. Operators use `wom admin` on the database file (6.1).
 
 - A reporter has exactly one active token. The service stores only its SHA-256.
 - A missing token where one is required is `auth_required`. A token that does not match `ReporterToken`, or whose hash is unknown, is `invalid_token`. A revoked reporter gets `reporter_revoked` on every authenticated call.
-- Tokens do not expire by time in v0 (decision 13). A reporter rotates with `POST /v1/reporters/me/token`; an operator revokes with `wom admin reporter revoke`.
-- A token sent on a route that does not need one is ignored and not looked up, so the service cannot tie a reporter to what it reads.
+- Tokens do not expire by time in v0 (decision 13). A reporter rotates with `POST /v1/reporters/me/token`; an operator revokes with the local reporter-revocation subcommand in 6.1.
+- On public REST routes that do not need a token, a supplied bearer is subject to the prefix block in 4.6, then ignored without token lookup. On `/mcp`, the service authenticates once per request to supply the tool context.
 - `/mcp` never answers 401: a 401 makes a conforming MCP client start OAuth discovery, which v0 cannot answer. A missing or bad token leaves the three read tools working and makes `submit_delegation_review` (and `get_delegation_reviews` with `mine`) return `auth_required` or `invalid_token` inside the tool result.
 
 ### 4.4 Submitting and updating a review
@@ -923,13 +932,17 @@ There is no client-chosen review key. A review is identified only by the server-
 | `invite` | 403 `invite_required` | as above | 403 `invalid_invite` |
 | `closed` | 403 `registration_closed` | 403 `registration_closed` | 403 `registration_closed` |
 
-Registration with an invite is one transaction: decrement `uses_left` where it is above zero, then insert the reporter. Limits on anonymous registration: 5 per client prefix per UTC day, and 500 per UTC day for the whole service; the counters are stored in SQLite, so a restart does not reset them. Registration with an invite is limited by the invite's use count, and a rejected invite code counts as a failed token check (4.6).
+Registration with an invite is one transaction: decrement `uses_left` where it is above zero, then insert the reporter. Limits on anonymous registration: 5 per client prefix per UTC day, and 500 per UTC day for the whole service; the counters are stored in SQLite, so a restart does not reset them. Review dates and daily counters use the later of the current UTC day and the last day accepted in SQLite. A clock rollback cannot reopen an earlier quota or put an update before its creation day. Registration with an invite is limited by the invite's use count, and rejected invites count in a separate prefix limiter (4.6).
 
 ### 4.6 Read limits and caching
 
 - `GET /v1/lookup`, `/v1/benchmarks`, `/v1/reviews` and `POST /mcp` share one limit of 120 requests per client prefix per minute, held in memory in a fixed window (a map of at most 50,000 prefixes; when full, it is cleared).
-- 20 failed token checks per prefix per hour, then 429 for the rest of the hour. In memory.
-- `GET /v1/reviews` with `scope = all` is cached in memory by its normalised filter for `WOM_REVIEWS_CACHE_TTL_S` seconds (default 60), in an LRU of 500 entries. A write does not invalidate it; a new review is visible to others within the TTL. `mine` responses are never cached.
+- The shared read budget is charged after Host, Origin and method routing, before validating header values or reading the body. Invalid requests to those routes consume budget. Once exhausted, 429 takes precedence over media-type, size, contract version and body errors.
+- The service records up to 20 failed bearer checks per prefix in each fixed hour on the process clock described below. Once blocked, every routed REST or `/mcp` request from that prefix with a Bearer authorization header gets 429 until the hour ends, even with a valid token. Requests without a bearer are unaffected by that block. Public REST routes do not perform a bearer lookup. Invite failures have their own 20-per-prefix hourly table.
+- Each failure table holds at most 50,000 prefixes. A full table retains every tracked count and rejects checks for untracked prefixes with 429 until the hour rolls over, including when every entry is blocked. Tracked prefixes below the limit can continue. Both tables clear at the start of the next hour.
+- Cache expiry and in-memory rate-limit windows use monotonic time, anchored to the wall clock at startup. SQLite preserves the last accepted UTC day for review windows, write dates and daily quotas across restarts.
+- All uncached review aggregations, including `mine`, share 20,000 ms of elapsed query and aggregation time per fixed minute per service process (9.7). Admit work while time already spent in the current minute is below that limit. Once exhausted, answer 429 `rate_limited` with `Retry-After` rounded up to whole seconds until the next minute. Cache hits bypass this budget and still count toward the per-prefix limit.
+- `GET /v1/reviews` with `scope = all` is cached in memory by its normalised filter for `WOM_REVIEWS_CACHE_TTL_S` seconds (default 60), in an LRU of 500 entries. A write does not invalidate it; a new review is visible to others within the TTL. `mine` responses are never cached. Revocation, deletion and group changes advance a visibility epoch in the same SQLite transaction if the invited reporter has stored reviews and is active on either side of the change. The service reads the epoch before using a cached result and discards entries from a different epoch. The next read after the transaction commits uses the changed visibility. Both review scopes use `Cache-Control: no-store`.
 
 ---
 
@@ -987,30 +1000,30 @@ Rules that follow:
    });
    ```
 
-   `tools/list` advertises the strict schema, including `additionalProperties: false`, and the raw arguments reach our handler untouched [V: run today against 2.4.0].
-2. **Our handler validates.** It strict-parses the raw arguments with the contract schema and maps any failure to an `ErrorBody` (3.11).
+   `tools/list` advertises the strict schema, including `additionalProperties: false`. Register `tools/call` through the SDK's explicit-params `setRequestHandler` overload with pass-through validation. In SDK 2.4.0 the typed dispatch strips an own `__proto__` key from `arguments`. The explicit-params overload preserves that key so the strict contract rejects it as `unknown_field` [V].
+2. **Our handler validates.** It strict-parses tool arguments with the contract schema and maps failures to an `ErrorBody` (3.11). A known tool called with string, numeric, boolean, array or null arguments returns `{"error":"invalid_request","fields":["body"]}` as a tool result on both transports. The SDK requires a record before dispatch, so ingress substitutes an empty record marked by object identity. The contract handler recognizes that internal marker. An omitted argument record still means empty arguments.
 3. **`respond(schema, value)`.** Every outgoing object, success or error, is strict-parsed against its contract schema inside `@wom/mcp` before the SDK sees it. On failure the tool result is `{ "error": "internal" }`. (A bad object from a remote service never gets this far: `ClientBackend` rejects it with `bad_service_response`.) This is our egress check; the SDK's is not used.
 4. **No `outputSchema` is registered.** The SDK's output check echoes key names from the handler's result [V, by the red-team run], it would add the largest schemas to every session's tool list, and rule 3 already does the work.
 5. **Handlers never throw.** The whole handler body is inside `try`/`catch`; anything unexpected becomes `{ "error": "internal" }`.
 6. Success: `{ content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output }`. The specification says a tool returning structured content SHOULD also return the JSON as text [V].
 7. Failure: `{ isError: true, content: [{ type: 'text', text: JSON.stringify(errorBody) }], structuredContent: errorBody }`.
 
-Budgets: the `tools/list` result is at most 12,288 bytes, asserted end to end (E2 and 12.3). The JSON text of a `ReviewsOutput`, which is the text block of a `get_delegation_reviews` result and the body of `GET /v1/reviews`, is at most 12,288 bytes; rule 6 repeats that text as `structuredContent`, and the budget does not count the copy. The schema guarantees this second budget, so no slice trims: the largest value `ReviewsOutput` admits (a summary and 10 breakdown cells, every rate key present, every id at its maximum length) is 11,984 bytes.
+Budgets: the `tools/list` result is at most 12,288 bytes, asserted end to end (E2 and 12.3). The JSON text of a `ReviewsOutput`, which is the text block of a `get_delegation_reviews` result and the body of `GET /v1/reviews`, is at most 12,288 bytes; rule 6 repeats that text as `structuredContent`, and the budget does not count the copy. The schema guarantees this second budget, so no slice trims: the largest value `ReviewsOutput` admits (a summary and 10 breakdown cells, every rate key present, every id at its maximum length) was bounded at 11,984 bytes before the removal of the anonymous bucket.
 
 ### 5.4 Transports
 
 **stdio (`wom mcp`).** `serveStdio(() => buildMcpServer(clientBackend, o))` from `@modelcontextprotocol/server/stdio`. One instance is pinned per connection, and the default `legacy: 'serve'` also serves 2025-era clients from the same factory [V: published types]. Logs go to stderr only. The reporter token comes from the user's credentials file for the configured origin; the specification says stdio implementations should not use its OAuth flow and should take credentials from their environment [V].
 
-**Streamable HTTP (`POST /mcp`).** `createMcpFetch` wraps `createMcpHandler(factory, { legacy: 'stateless', responseMode: 'json', maxRequestBodySize: 65536 })`. The handler is stateless, builds a fresh server per request, and performs no authentication and no `Host` or `Origin` validation of its own [V: published types]; the service's middleware (4.1) does both before the request reaches it, and the service passes the authenticated caller in `ctx`. With `responseMode: 'json'` the SDK prints one fixed warning on stderr when the handler is created [V: read in its code]; that is expected.
+**Streamable HTTP (`POST /mcp`).** `createMcpFetch` wraps `createMcpHandler(factory, { legacy: 'stateless', maxRequestBodySize: 65536 })`. The handler is stateless, builds a fresh server per request, and performs no authentication and no `Host` or `Origin` validation of its own [V: published types]; the service middleware validates Host and Origin before the request reaches it. The service passes a deferred authorization function in `ctx` for a valid submit or `mine` call. Public calls leave it unused. The handler uses the SDK’s default automatic response mode. Word of Model sends no mid-call notifications, and successful startup writes nothing to stderr.
 
-`createMcpFetch` runs this ingress gate before handing the request to the SDK:
+`createMcpFetch` runs this ingress gate before handing the request to the SDK. The bundled service charges the shared read budget first, then checks media type (G1) before size (G2), as the standalone gate does:
 
 | # | Check | On failure |
 | --- | --- | --- |
 | G1 | `Content-Type` is `application/json` | 415 `ErrorBody` `unsupported_media_type` |
 | G2 | Body is at most 65,536 bytes | 413 `ErrorBody` `too_large` |
 | G3 | Body parses as one JSON object (not an array) with `jsonrpc: "2.0"` and a string `method` | 400 `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"invalid_request"}}` |
-| G4 | `id`, when present, is an integer or a string matching `^[A-Za-z0-9._:-]{1,64}$` | same as G3 |
+| G4 | `id`, when present, is a safe integer (−9,007,199,254,740,991 to 9,007,199,254,740,991) or a string matching `^[A-Za-z0-9._:-]{1,64}$` | same as G3 |
 | G5 | `method` is one of `initialize`, `notifications/initialized`, `notifications/cancelled`, `ping`, `server/discover`, `tools/list`, `tools/call` | 200 `{"jsonrpc":"2.0","id":<id or null>,"error":{"code":-32601,"message":"method_not_found"}}`; a notification gets 202 with no body |
 | G6 | The `MCP-Protocol-Version` header, `params._meta["io.modelcontextprotocol/protocolVersion"]` and, for `initialize`, `params.protocolVersion`, each when present, match `^\d{4}-\d{2}-\d{2}$` | same as G3 |
 | G7 | For `tools/call`, `params.name` is a registered tool name | 200 `{"jsonrpc":"2.0","id":<id>,"error":{"code":-32602,"message":"unknown_tool"}}` |
@@ -1028,9 +1041,9 @@ After the gate the request is handed to the SDK as a fresh `Request` built from 
 
 Keep the numeric HTTP status for errors in the table only if it is `200`, `400`, `404`, `405`, `406`, `413`, `415` or `500`. An SDK throw or an unexpected response (including a malformed body, unlisted error code or unlisted error status) becomes a fixed `-32603` / `internal` response (500 JSON), never raw bytes. A valid empty 202 notification acknowledgement remains empty.
 
-A 2025-era exchange may be answered as a one-event `text/event-stream` even with `responseMode: 'json'`, which shapes modern exchanges only [V: published types]. Apply the same check to the complete event's JSON before emitting any bytes of that event. Re-emit the checked response as a fresh `event: message` with one JSON `data` field; do not pass through raw event bytes. Any proxy in front of the service MUST NOT buffer that content type.
+A 2025-era exchange may be answered as a one-event `text/event-stream` in automatic response mode [V: published types]. Apply the same check to the complete event's JSON before emitting any bytes of that event. Re-emit the checked response as a fresh `event: message` with one JSON `data` field; do not pass through raw event bytes. The service sets `X-Accel-Buffering: no` as a fixed header on SSE responses. Any proxy in front of the service MUST NOT buffer that content type.
 
-On stdio the gate does not run: the peer is the local process that launched the server, and the SDK's echo of an unknown tool name, method or protocol version goes back to that same process. This is the one documented exception to "requests are never echoed" (section 10).
+The stdio transport validates request IDs with G4 before SDK message parsing, including null, fractional numbers, numbers outside the safe-integer range and non-string/non-number values. It rejects an invalid ID with `-32600` / `invalid_request` and a null ID. It reconstructs every outgoing JSON-RPC error using the fixed mapping above, with `-32603` / `internal` for unlisted codes. An unknown tool returns `-32602` / `unknown_tool`. The supported versions in an unsupported-protocol error are contract data on both transports.
 
 ### 5.5 Client configuration (documented in `docs/agents.md`)
 
@@ -1053,7 +1066,7 @@ Claude Code accepts `--header "Authorization: Bearer ..."` on HTTP servers [V]. 
 
 ### 6.1 Commands
 
-The command name is `wom`. Every command prints one JSON document on stdout (indented when stdout is a terminal, compact otherwise) and exits 0, or prints one `ErrorBody` on stderr and exits with the code of 3.11.
+The command name is `wom`. Command results are one JSON document on stdout (indented when stdout is a terminal, compact otherwise), with failures reported as specified in 3.11 and the command table. At program start, every command installs the same handler for an uncaught exception or unhandled rejection. The handler writes the single fixed line `{"error":"internal"}` followed by a newline on stderr and exits 1.
 
 | Command | Does | Needs a service URL |
 | --- | --- | --- |
@@ -1066,20 +1079,20 @@ The command name is `wom`. Every command prints one JSON document on stdout (ind
 | `wom whoami` | `GET /v1/reporters/me` | yes |
 | `wom token rotate` | `POST /v1/reporters/me/token`; stores the new token; prints `{ contract, reporter_id }`. | yes |
 | `wom reporter delete --yes` | `DELETE /v1/reporters/me`; removes the stored credentials. | yes |
-| `wom status` | `{ contract, version, catalog_version, config_path, url_configured, service_origin, token_stored, service: StatusOutput \| null }`. `service_origin` is the configured origin or null. `config_path` is the resolved directory, a local value printed only here. | no |
+| `wom status` | `{ contract, version, catalog_version, url_configured, service_origin, url_source, token_stored, service: StatusOutput \| null }`. `service_origin` is the user-level config-file origin when `url_source` is `config`, otherwise null. | no |
 | `wom config set url <url>` | Validates and stores the URL. Refuses with `interactive_required` unless stdin and stdout are both terminals. | no |
-| `wom config unset url`, `wom config show` | | no |
+| `wom config unset url`, `wom config show` | `config show` prints `{ contract, url, url_source }` without contacting the service. `url` is the validated user-level config-file origin when `url_source` is `config`, otherwise null. | no |
 | `wom mcp [--read-only]` | The stdio MCP server. | no |
 | `wom serve [--host h] [--port n] [--db path] [--snapshot path]` | The HTTP service. | no |
-| `wom admin invite create --group <slug> --uses <n>` | Prints `{ invite_code, group, uses }` once. `n` is 1 to 1000. | no |
-| `wom admin invite list`, `wom admin reporter list` | Operator views (3.10). | no |
-| `wom admin reporter revoke <reporter_id>`, `wom admin reporter set-group <reporter_id> <slug\|none>` | Revoking excludes every review of that reporter from every aggregate. | no |
-| `wom admin backup <path>` | A consistent copy of the database with `node:sqlite`'s `backup()` [V: exported on 24.21.0]. | no |
+| `wom admin --db ./wom-data/wom.sqlite invite create --group <slug> --uses <n>` | Prints `{ invite_code, group, uses }` once. `n` is 1 to 1000. | no |
+| `wom admin --db ./wom-data/wom.sqlite invite list`, `wom admin --db ./wom-data/wom.sqlite reporter list` | Operator views (3.10). | no |
+| `wom admin --db ./wom-data/wom.sqlite reporter revoke <reporter_id>`, `wom admin --db ./wom-data/wom.sqlite reporter set-group <reporter_id> <slug\|none>` | Revoking excludes every review of that reporter from every aggregate. | no |
+| `wom admin --db ./wom-data/wom.sqlite backup ./wom-data/wom-backup.sqlite` | A consistent copy of the database with `node:sqlite`'s `backup()` [V: exported on 24.21.0]. | no |
 | `wom --version`, `wom --help`, `wom <command> --help` | Static text. | no |
 
-`wom admin` commands take `--db <path>` (default `WOM_DB`, then `./wom.sqlite`) and open the file directly. They run on the service host or through `docker exec`. That is the whole admin surface.
+`wom admin` commands take `--db <path>` (default `WOM_DB`, then `./wom.sqlite`) and open the file directly. Only the service initializes a database. If the source database is missing or uninitialized, admin commands exit 1 with `{"error":"internal"}` and create no database. Backup writes to the named destination. Admin commands run on the service host or inside the service container.
 
-In `set-group`, the word `none` means no group. It is therefore reserved, although it fits the `GroupSlug` grammar: `wom admin invite create --group none` is refused with `invalid_request`, so no group can carry that name.
+In `set-group`, the word `none` means no group. It is therefore reserved, although it fits the `GroupSlug` grammar: `wom admin --db ./wom-data/wom.sqlite invite create --group none` is refused with `invalid_request`, so no group can carry that name.
 
 `wom submit` flags map one to one to `ReviewInput`:
 
@@ -1106,7 +1119,7 @@ Flag values are validated by the contract schemas, not by commander's `choices`.
 
 **There is no default service URL.** No service host appears anywhere in the source or the bundle; `check:bundle` proves it (12.3).
 
-URL rule: scheme `https`, or `http` when the host is `localhost`, `127.0.0.1` or `[::1]`; no userinfo, query or fragment; path empty or `/`. Anything else is `insecure_service_url`. The stored and compared value is the origin.
+URL rule: scheme `https`, or `http` when the host is `localhost`, `127.0.0.1` or `[::1]`; no userinfo, query or fragment; path empty or `/`. Anything else is `insecure_service_url`. The stored and compared value is the origin. Both inspection commands report the closed `url_source` enum: `flag`, `env`, `config` or `none` according to the effective selection. Only `config` can disclose its origin locally.
 
 ### 6.3 Files
 
@@ -1126,7 +1139,7 @@ The CLI never reads a project-level file: nothing under the working directory, n
 | Catalog operations | Answered from the bundled snapshot through `createCatalog`. Never sent to a service. |
 | Identifier resolution before a review call | `model` and `harness` are resolved locally by exact match. An id the bundled snapshot does not know is `unknown_model` or `unknown_harness` without any request being made. A model newer than the bundle therefore needs a newer bundle (section 11.6). |
 | Requests | `fetch` with `redirect: 'error'`, a 10 second timeout, `Wom-Contract: 1`, `User-Agent: wom/<version>`. A redirect, a network error or a timeout is `service_unreachable`. |
-| Token | Sent only on `submitReview`, `getReviews` with `mine`, and the reporter commands, and only when the credentials file has an entry for exactly this origin. Pointing the CLI at another origin sends no token. |
+| Token | Sent only on `submitReview`, `getReviews` with `mine`, and the authenticated reporter commands. These operations return `auth_required` before making a request when the credentials file lacks an entry for the resolved origin. |
 | Retries | `POST /v1/reviews` carries a fresh random `Idempotency-Key` per `submitReview` call and is retried at most twice on a network error or a 5xx, with the same key. The key never appears in a flag, a tool input or an output. |
 | Response validation | Every response is strict-parsed with the contract schema. A failure is `bad_service_response`; the body is never printed. |
 | Membership check | In a `ReviewsOutput`, `summary.model` and `summary.harness` MUST equal the canonical ids that were sent. A `breakdown` cell whose model or harness is not in the bundled snapshot is dropped and `truncated` is set to true. A grammar-valid id the bundle does not know never reaches the agent. |
@@ -1137,7 +1150,7 @@ The CLI never reads a project-level file: nothing under the working directory, n
 
 ## 7. Storage
 
-One SQLite file through the built-in `node:sqlite` (`DatabaseSync`). Default path `./wom.sqlite`; `/data/wom.sqlite` in the container. The repository's `.gitignore` already ignores `*.sqlite` and `*.sqlite-*` [V]. Pragmas at open: `journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout = 5000`, `synchronous = NORMAL`.
+One SQLite file through the built-in `node:sqlite` (`DatabaseSync`). Default path `./wom.sqlite`; `/data/wom.sqlite` in the container. The repository's `.gitignore` already ignores `*.sqlite` and `*.sqlite-*` [V]. Pragmas at open: `journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout = 5000`, `synchronous = NORMAL`. Startup fails if SQLite does not report `wal`. The service creates the database at mode 0600 and attempts to tighten existing files to that mode before opening them, with a fixed `sqlite_permissions_error` event if tightening the database fails. Sidecars and backups also use mode 0600. Use an operator-only directory at mode 0700.
 
 `node:sqlite` is "Stability: 1.2 - Release candidate" since Node 24.15.0 and reports SQLite 3.53.4 on 24.21.0; `STRICT` tables, `ON CONFLICT ... DO UPDATE ... RETURNING` and `backup()` work there [V]. All access goes through the `Store` interface in `packages/service/src/store/`, so the engine can be replaced.
 
@@ -1152,7 +1165,7 @@ CREATE TABLE meta (
 ) STRICT;                                   -- ('schema_version', '1')
 
 CREATE TABLE reporters (
-  id          TEXT PRIMARY KEY CHECK (length(id) = 24 AND id GLOB 'rep_*'),
+  id          TEXT PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 1, 4) = 'rep_' AND substr(id, 5) NOT GLOB '*[^0-9a-f]*'),
   token_hash  TEXT NOT NULL UNIQUE CHECK (length(token_hash) = 64),
   identity    TEXT NOT NULL CHECK (identity IN ('anonymous', 'invite', 'github')),
   group_slug  TEXT CHECK (group_slug IS NULL OR
@@ -1169,7 +1182,7 @@ CREATE TABLE invites (
 ) STRICT;
 
 CREATE TABLE reviews (
-  id              TEXT PRIMARY KEY CHECK (length(id) = 24 AND id GLOB 'rev_*'),
+  id              TEXT PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 1, 4) = 'rev_' AND substr(id, 5) NOT GLOB '*[^0-9a-f]*'),
   reporter_id     TEXT NOT NULL REFERENCES reporters(id) ON DELETE CASCADE,
   revision        INTEGER NOT NULL DEFAULT 1 CHECK (revision BETWEEN 1 AND 5),
   idem_hash       TEXT CHECK (idem_hash IS NULL OR length(idem_hash) = 64),
@@ -1205,6 +1218,26 @@ CREATE TABLE daily_counters (
   n       INTEGER NOT NULL CHECK (n >= 0),
   PRIMARY KEY (day, scope, subject)
 ) STRICT;
+
+INSERT INTO meta (key, value) VALUES ('visibility_epoch', '0'), ('last_utc_day', '2000-01-01');
+
+CREATE TRIGGER reporters_update_visibility
+AFTER UPDATE OF revoked, group_slug ON reporters
+WHEN OLD.identity = 'invite' AND (OLD.revoked = 0 OR NEW.revoked = 0)
+ AND (OLD.revoked IS NOT NEW.revoked OR OLD.group_slug IS NOT NEW.group_slug)
+ AND EXISTS (SELECT 1 FROM reviews WHERE reporter_id = OLD.id)
+BEGIN
+  UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'visibility_epoch';
+END;
+CREATE TRIGGER reporters_delete_visibility
+BEFORE DELETE ON reporters
+WHEN OLD.identity = 'invite' AND OLD.revoked = 0
+ AND EXISTS (SELECT 1 FROM reviews WHERE reporter_id = OLD.id)
+BEGIN
+  UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'visibility_epoch';
+END;
+CREATE INDEX reviews_by_day ON reviews(created_on);
+CREATE INDEX reporters_by_identity_day ON reporters(identity, created_on);
 ```
 
 Notes:
@@ -1212,13 +1245,14 @@ Notes:
 - `idem_hash` is `sha256(reporter_id + ':' + Idempotency-Key)`; rows without a key hold NULL, and SQLite treats NULLs as distinct in a `UNIQUE` constraint.
 - Sets are bit masks and every text column holds an enum value, a registry id, a date, a hex hash or a server-minted id. No column can hold text typed by a reporter.
 - Dates are UTC days. No timestamp finer than a day is stored for a review.
-- `daily_counters` rows older than yesterday are deleted at most once an hour. A network prefix is kept for at most two days and appears nowhere else.
+- Daily maintenance deletes `daily_counters` rows older than yesterday, with a periodic check and a check before backups. The connection enables `secure_delete` and maintenance truncates the WAL after pruning. The current database and WAL drop pruned prefixes after a successful checkpoint. Earlier backups follow the operator’s retention policy.
+- Maintenance keeps anonymous reviews for the latest 180 UTC days, including today. It also deletes anonymous reporters older than 180 days that have no reviews. Both retention statements select exactly the `anonymous` identity. Invited and reserved GitHub rows are retained. At the default caps the post-maintenance bounds are 900,000 anonymous reviews and 990,500 anonymous reporters (181 days of registrations plus at most one older reporter per retained review). At the maximum configurable review cap those bounds are 180,000,000 and 180,090,500. Operator-controlled invites bound admission to the trusted stratum.
 - The catalog is not in the database.
 - The image contains no database and no seed script exists.
 
 ### 7.2 Migrations
 
-Migrations are TypeScript modules `packages/service/src/store/migrations/NNN_name.ts`, each exporting one SQL string, listed in order in `migrations/index.ts`. They are modules, not `.sql` files, because the bundle is a single file. On open: read `meta.schema_version` (0 when the table is missing); apply each later migration in one transaction that also updates the version. A version higher than the code knows stops the process with exit code 1 and the fixed line `{"error":"internal"}`.
+The SQL migrations are TypeScript modules in `packages/service/src/store/migrations/` so they are included in the single bundle. Migration 001 creates the complete v0 schema, including hexadecimal IDs, all indexes, the visibility epoch and its triggers, and the last accepted UTC day. On first open, the service creates the schema and records `meta.schema_version = '1'` in the same write transaction. An unknown schema version stops the service with exit code 1 and the fixed line `{"error":"internal"}`.
 
 ### 7.3 Catalog reconciliation at start
 
@@ -1234,17 +1268,17 @@ No GitHub OAuth app exists, so v0 has two identities and is designed to be usefu
 
 | Identity | How a reporter gets it | Stratum | What its reviews do |
 | --- | --- | --- | --- |
-| `anonymous` | `wom register` with no invite, when registration is `open` | `anonymous` | Visible in full to the reporter itself through `mine`. To everyone else they are one bucketed count (`unverified_reviews`). They never produce a rate, a failure mode or a confidence level for another caller. |
+| `anonymous` | `wom register` with no invite, when registration is `open` | `anonymous` | Visible to the reporter as aggregates of their own reviews through `mine`. Public responses contain no information about anonymous reviews. |
 | `invite` | `wom register --invite <code>` with a code the operator created for a group | `trusted` | Counted in cross-reporter aggregates: one vote per reporter, then one vote per group (section 9). |
 
 What that gives on day one:
 
-1. **Own history for anyone.** An orchestrator registers once and can ask, from any session, how its own delegations to a model in a harness turned out. A fleet that shares one token pools its history. This needs trust in nobody and answers the motivating problem directly.
-2. **A trusted stratum by invitation.** The operator hands a code to a team with `wom admin invite create --group <slug> --uses <n>`. However many agents register with it, the team has one vote.
-3. **An honest empty state.** Until five independent groups have reviewed a cell, every cross-reporter read says `insufficient` and shows no rate.
+1. **Aggregates of a reporter’s own reviews.** An orchestrator registers once and can ask, from any session, how its own delegations to a model in a harness turned out. A fleet sharing one token reads aggregates of the reviews filed with that token. This needs trust in nobody and answers the motivating problem directly.
+2. **A trusted stratum by invitation.** The operator hands a code to a team with `wom admin --db ./wom-data/wom.sqlite invite create --group <slug> --uses <n>`. However many agents register with it, the team has one vote.
+3. **An honest empty state.** For a public cell, `none` means zero independent groups and `insufficient` means at least one but fewer than T. Neither state includes outcome statistics. T is configured by `WOM_MIN_GROUPS` (default 5, range 1 to 10). Keep T at five or higher for public use.
 4. **A private instance.** A team that self-hosts sets `WOM_MIN_GROUPS` as low as 1 and gets every statistic from its own invited reporters, with no GitHub dependency. `min_groups` is reported in every `ReviewsOutput` and in `/v1/status`, so a reader always knows which rule produced a number.
 
-Why anonymous reviews are hidden from others: at launch the trusted stratum is empty, so any anonymous number that reached other callers would be the only review evidence they saw, and anyone can mint tokens. A label does not fix that; not showing it does.
+Public aggregates omit individual reviews and reporter or group identifiers. Each published outcome statistic meets the independent-group threshold in 9.3. Comparing overlapping queries or successive answers can still reveal an individual review’s contents. Count buckets are a presentation choice.
 
 ### 8.2 Tokens and codes
 
@@ -1264,7 +1298,7 @@ Preconditions the owner supplies: an OAuth app with device flow enabled, its cli
 | Area | v0 | After the upgrade |
 | --- | --- | --- |
 | Configuration | `WOM_GITHUB_CLIENT_ID` is an unknown variable and stops `wom serve` | `WOM_GITHUB_CLIENT_ID` and `WOM_SECRET` are both required to enable sign-in; one without the other stops the service |
-| Storage | migration 001 | migration 002 adds to `reporters`: `github_uid_hmac TEXT UNIQUE` (HMAC-SHA256 of GitHub's numeric user id under `WOM_SECRET`, hex) and `github_account_created_on TEXT`. The numeric id, login, name and email are never stored. |
+| Storage | migration 001 | a follow-up migration adds to `reporters`: `github_uid_hmac TEXT UNIQUE` (HMAC-SHA256 of GitHub's numeric user id under `WOM_SECRET`, hex) and `github_account_created_on TEXT`. The numeric id, login, name and email are never stored. |
 | Routes | none | `POST /v1/auth/github/start` returns `{ contract, flow_id, user_code, interval_s, expires_in_s }`. `POST /v1/auth/github/poll` with `{ flow_id }` returns `{ contract, status }` with `status` one of `pending`, `slow_down`, `expired`, `denied`, `complete`, plus `Registered` fields when `complete`. Flow state lives in memory for at most 15 minutes. |
 | Who runs the flow | | The **service** requests the device code with an empty scope, polls GitHub, calls `GET https://api.github.com/user` once, reads `id`, `type` and `created_at`, and discards the GitHub token. The CLI never holds a GitHub token and never sends one to a service: any party that has collected GitHub tokens could otherwise exchange them for identities. |
 | CLI | `wom register [--invite]` | adds `wom register --github`. It prints the constant `https://github.com/login/device` (added to the closed URL list) and the `user_code` after checking it against `^[A-Z0-9]{4}-[A-Z0-9]{4}$` [U: format inferred from GitHub's examples]. It never prints a URL supplied by the service. |
@@ -1276,7 +1310,7 @@ Preconditions the owner supplies: an OAuth app with device flow enabled, its cli
 | Weighting, thresholds, aggregation | section 9 | unchanged |
 | Tests | | End to end against a local stand-in for GitHub's two hosts, selected by `WOM_GITHUB_BASE_URL`, which the service honours only when it is bound to a loopback address. |
 
-Known residual risk of the strong mode, stated now: five aged GitHub accounts and two weeks of waiting can publish a rate for a cell nobody else has reviewed. The controls are account age, the embargo, the group threshold (which an operator may raise to 10) and revocation.
+At the default threshold of five, five eligible GitHub accounts in separate groups could publish a rate for a cell nobody else has reviewed after the two-week embargo. The controls are account age, the embargo, the configured group threshold and revocation.
 
 ---
 
@@ -1289,8 +1323,8 @@ All of this lives in `packages/service/src/aggregate.ts` as a pure function over
 For a request with filter (model, harness, effort, task type), window `W` and scope:
 
 - A review is in the window when `created_on` is one of the last `W` UTC days including today. The date is the server's, so a reporter cannot backdate.
-- Reviews of revoked reporters never count.
-- `scope = all`: the **trusted set** is the matching reviews of reporters in the `trusted` stratum; the **unverified set** is the matching reviews of reporters in the `anonymous` stratum.
+- Aggregates exclude revoked and deleted reporters and reflect current group assignments. When a change affects public membership, the next read after it commits observes the new visibility epoch (4.6).
+- `scope = all`: the **trusted set** is the matching reviews of reporters in the `trusted` stratum. Anonymous reviews do not enter the public query.
 - `scope = mine`: the **own set** is the caller's matching reviews, whatever its stratum.
 - The **outcome set** is the trusted (or own) set without infra-only reviews. Every statistic except `harness_failure_rate` is computed on the outcome set, so a harness crash does not count against the model.
 
@@ -1322,7 +1356,7 @@ A reporter who files 500 reviews weighs the same as one who files 1. Ten account
 
 A pending merge or an unverified review is simply outside the denominator of the metric it does not inform. Honest answers ("not verified", "not decided") cost the model nothing and the reporter one token.
 
-Rounding: rates to 2 decimals with `Math.round((x + Number.EPSILON) * 100) / 100`; means to 1 decimal the same way.
+Compute reporter, group and overall means as exact rationals. Round once at the end, to two decimals for rates and one for count means, with an exact half rounded up.
 
 ### 9.3 Minimum evidence
 
@@ -1338,19 +1372,18 @@ Let `G` be the number of distinct groups with at least one review in the outcome
 
 Further rules:
 
-- `first_pass_rate` and `merged_rate` are null unless at least `T` groups have a review on which that metric is defined. A nullable metric cannot leak one group's record.
-- A key appears in `failure_mode_rates` or `check_rates` only when at least `min(3, T)` distinct groups reported it and its rounded rate is above 0. One invited group cannot plant a frightening failure mode.
-- Counts are buckets: `groups` from `G`, `reviews` from the size of the trusted set, `unverified_reviews` from the size of the unverified set. Exact counts would let a watcher see single reviews land.
+- `first_pass_rate` and `merged_rate` are null unless at least `T` groups have a review on which that metric is defined.
+- A key appears in `failure_mode_rates` or `check_rates` only when at least `min(3, T)` distinct groups reported it and its rounded rate is above 0.
+- Count buckets describe evidence volume: `groups` from `G`, `reviews` from the size of the trusted set. They are a presentation choice. Comparing answers across filters or time can reveal individual review contents.
 - Dates are months.
-- `window_days` is one of three values, so a daily poll cannot peel off one day at a time.
 
 ### 9.4 Scope `mine`
 
-`evidence` is `own` when the own outcome set is not empty and `none` otherwise, so `stats` is present exactly when `evidence` is `own`. A caller whose only matching reviews are infra-only reads `none` with `own_reviews` above 0, as scope `all` reads `none` when `G = 0`. `stats` are plain means over the own outcome set, with no grouping and no threshold; `first_pass_rate` and `merged_rate` are null when their denominator is empty; every reported failure mode and check is listed. `own_reviews` is the exact size of the own set. `groups` and `unverified_reviews` are `0`.
+`evidence` is `own` when the own outcome set is not empty and `none` otherwise, so `stats` is present exactly when `evidence` is `own`. A caller whose only matching reviews are infra-only reads `none` with `own_reviews` above 0, as scope `all` reads `none` when `G = 0`. `stats` are plain means over the own outcome set, with no grouping and no threshold; `first_pass_rate` and `merged_rate` are null when their denominator is empty; every reported failure mode and check is listed. `own_reviews` is the exact size of the own set. `groups` is `0`.
 
 ### 9.5 Breakdown
 
-`breakdown` splits the same reviews by the dimensions among (model, harness, effort) that the filter left open. It never splits by task type. Each cell is computed like the summary, under the same threshold. Cells with evidence `none` are omitted. Order: evidence (`high`, `medium`, `low`, `own`, `insufficient`), then the `reviews` bucket descending, then model, harness and effort ascending. At most 10 cells; `truncated` is true when more existed.
+`breakdown` splits the same reviews by the dimensions among (model, harness, effort) that the filter left open. It never splits by task type. With no open dimension it returns an empty breakdown. Each cell is computed like the summary, under the same threshold. Cells with evidence `none` are omitted. SQL ranks complete candidate cells by evidence (`high`, `medium`, `low`, `own`, `insufficient`), then the `reviews` bucket descending, then model, harness and effort ascending. The first 10 cells are materialized. An eleventh eligible cell sets `truncated`.
 
 ### 9.6 Empty and thin data, as presented
 
@@ -1361,7 +1394,9 @@ Further rules:
 
 ### 9.7 Cost of a read
 
-The store computes per-reporter sums in SQL, grouped by reporter (summary) and by reporter plus the open dimensions (breakdown), so the rows handed to JavaScript are bounded by reporters times cells, not by reviews. The trusted and unverified sets are queried separately, so an anonymous flood cannot displace trusted rows. If the breakdown query would exceed 50,000 rows it is cut at a cell boundary and `truncated` is set. With the 60 second cache and the read limit of 4.6, one caller cannot keep the single process busy.
+Every review query selects a model or harness, or uses the reporter index for an unfiltered `mine` query. The appropriate model, harness or reporter index bounds the scan to the selected identity before remaining filters are applied. SQL totals per reporter and reduces them to per-group vectors. The summary uses the full matching set. For breakdown, SQL counts independent groups and ranks complete cells before passing group vectors for the selected cells to JavaScript. One group's account volume cannot crowd out another cell at a reporter-row cutoff.
+
+The service measures elapsed monotonic time from immediately before the SQLite totals query to the end of in-process aggregation. This time counts toward a process-wide budget of 20,000 ms per fixed minute, about one third of one core’s time. Work crossing a minute boundary contributes its elapsed portion to each minute. A synchronous aggregation admitted below the limit runs to completion, so it can take the total over budget by up to the time of that query. The budget does not impose a per-query deadline. On the 50,001-review displacement fixture, three cold reads took 594–734 ms and repeats took 2–5 ms.
 
 ---
 
@@ -1369,11 +1404,11 @@ The store computes per-reporter sums in SQL, grouped by reporter (summary) and b
 
 ### 10.1 Statement
 
-> **I1.** No string that originates in a request, a review, an upstream feed or a remote service is stored by the service or returned to any principal other than, in two named cases, the caller who sent it.
+> **I1.** The service stores and returns validated contract values. It never stores or returns free text from requests, reviews, upstream feeds or remote services. The only caller-supplied JSON-RPC value it echoes is the validated ID returned to its sender.
 >
 > **I2.** Every string leaf in every response on every surface is one of the classes S1 to S9 below. Anything else is a bug.
 
-The two named cases are the G4-validated JSON-RPC `id` on `/mcp` (class S9) and SDK-authored protocol errors on the stdio transport (10.3). On HTTP, even a date-shaped request version is not an exception; negotiation data in an error is supplied by the contract, never the request (5.4).
+On both transports, only the G4-validated JSON-RPC `id` can be echoed to its sender (class S9). Negotiation errors use the contract’s supported-version list (5.4).
 
 ### 10.2 Classes of string that may leave
 
@@ -1386,10 +1421,10 @@ The two named cases are the G4-validated JSON-RPC `id` on `/mcp` (class S9) and 
 | S5 Versions and revisions | digits and dots; lower-case hex | parsed and re-serialised | everyone |
 | S6 URLs | one of the complete strings in 3.4 | contract | everyone |
 | S7 Static prose: server instructions, tool titles and descriptions, parameter descriptions, vocabulary definitions, CLI help | reviewed text | `agent-strings.ts` and `vocab.ts`, under CODEOWNERS | everyone |
-| S8 Server-minted values: `ReviewId`, `ReporterId`, `ReporterToken` | fixed alphabets | the service's random generator | only the reporter they belong to |
-| S9 JSON-RPC `id` | integer, or `^[A-Za-z0-9._:-]{1,64}$` | the caller | only that caller, as JSON-RPC requires |
+| S8 Server-minted values: `ReviewId`, `ReporterId`, `ReporterToken` | prefixes and lowercase hexadecimal digits | the service's random generator | the owning reporter. Reporter IDs are also available to local operators through admin commands and service logs. Tokens remain owner-only. |
+| S9 JSON-RPC `id` | safe integer, or `^[A-Za-z0-9._:-]{1,64}$` | the caller | only that caller, as JSON-RPC requires |
 
-Numbers, booleans and null are not strings but are a channel too: a review holds two integers from 0 to 20, and cross-reporter statistics are group means rounded to two decimals over at least five groups. The channel is closed to outsiders and a few bits wide to a reporter reading its own data.
+Numbers, booleans and null are not strings but are a channel too: a review holds two integers from 0 to 20, and cross-reporter statistics use the configured minimum T (default 5, range 1 to 10) and the denominators in 9.3. Rates round to two decimals and count means to one. Zero groups yield `none`; one through T minus one yield `insufficient`. Successive or overlapping aggregate queries can expose information about single reviews.
 
 ### 10.3 Every place a string can reach an agent, and what constrains it
 
@@ -1401,29 +1436,29 @@ Numbers, booleans and null are not strings but are a channel too: a review holds
 | 4 | MCP tool list and server instructions (stdio) | S1, S2 and S7 from the bundle. |
 | 5 | MCP tool results | `respond()` in `@wom/mcp`; handlers never throw; no `outputSchema`; `advertiseOnly` keeps the SDK's validation text out (5.3). |
 | 6 | MCP protocol errors on `/mcp` | G1 to G7 plus the HTTP SDK error boundary (5.4), for JSON and legacy SSE. Only the validated `id` may originate in the request. Messages and negotiation data are contract constants. |
-| 7 | MCP protocol errors on stdio | **Exception.** The SDK may repeat an unknown tool name, an unknown method or a protocol version to the local process that sent it. No other principal is involved. The canary scenario allows exactly these three positions. |
+| 7 | MCP protocol errors on stdio | The checked transport emits the fixed error messages and supported-version list in 5.4. Only a G4-validated ID can originate in the request. |
 | 8 | A remote MCP server the user configured | **Outside every client-side check.** Names, descriptions and results come from that server. `docs/agents.md` says so and recommends stdio for any instance the user does not run. |
-| 9 | Service responses read by the CLI and the stdio server | Strict-parsed; membership-checked against the bundled snapshot (6.4); failure prints `bad_service_response` and nothing from the body. A hostile service can still send false numbers. That is why no URL is built in. |
+| 9 | Service responses read by the CLI and the stdio server | Strict-parsed; membership-checked against the bundled snapshot (6.4); failure prints `bad_service_response` and nothing from the body. A configured service can choose bounded numbers, closed enum values and hexadecimal IDs or token material. It can also choose dates and versions within their grammars, and values for catalog fields only within the client’s membership checks. Responses do not establish that those permitted values are true. |
 | 10 | Catalog data | The refresh can change numbers, dates and enum values for ids already in the registry. It cannot add a string (11.3). `catalog:check` walks every string leaf of the snapshot. |
 | 11 | CLI stdout | The validated output object of the operation. |
-| 12 | CLI stderr | One `ErrorBody`. Commander's messages are suppressed. Arguments are never echoed. |
+| 12 | CLI stderr | An `ErrorBody` or the fixed service configuration event. Commander's messages are suppressed. Arguments are never echoed. |
 | 13 | CLI `--help` | Static text generated from `agent-strings.ts`. |
-| 14 | `wom status` | Local values: a path under the user's home, the configured origin, booleans. Printed only to the local user. |
-| 15 | Service logs | Route template, method, status, duration, reporter id. Read by operators, and by their agents: so no path, query, header or body. |
+| 14 | `wom status`, `wom config show` | Both commands report `url_source` as a closed enum. The user-level config file is the only source of a displayed origin. The commands omit filesystem paths. |
+| 15 | Service logs | Route template, method, status, duration and reporter id when required, or a fixed listener event. No path, query, header or body. |
 | 16 | The database file | Enum values, registry ids, dates, hashes, integers (7.1). The canary scenario scans its bytes. |
-| 17 | The refresh pull request body | Counts, ids that already passed the grammar and the structural rules, and for anything else its length and the first 12 hex characters of its SHA-256. No raw upstream string. A reviewer's agent will read this text. |
+| 17 | The refresh pull request body | Trusted checkout code formats the version, snapshot digest, validated source metadata and a bounded candidate summary. The refresh summary and public report may also list committed registry IDs and candidate counts, lengths, SHA-256 prefixes and flags. Raw candidate identifiers go only to the maintainer’s local proposals file. |
 | 18 | Committed registry files | Typed by maintainers. `source-aliases.json` holds upstream lookup keys bounded to `^[A-Za-z0-9._:/@+-]{1,96}$`; they are never served and never enter the snapshot. |
 | 19 | `THIRD_PARTY_NOTICES.md` | Upstream licence texts and copyright lines, for people. Never part of any response. |
-| 20 | Reviews written by one reporter and read by another | Impossible by construction: reads are aggregates over enum and integer columns, behind the threshold of 9.3. |
+| 20 | Reviews written by one reporter and read by another | Public responses contain aggregate outcomes meeting the threshold in 9.3, with no individual row or reporter or group id. Overlapping queries or successive answers can expose information about one review. |
 
 ### 10.4 Enforcement
 
 | Layer | Mechanism | Owner |
 | --- | --- | --- |
-| Schema | One grammar file; `check:strings` (3.12). | F |
+| Schema | Reviewed grammar identities and constant values, separate input and output walks, and source import enforcement. Length, anchoring and prose checks back up the allow-list (3.12). | F |
 | Ingress | Strict parse of every body, query and tool argument; size caps. | B, C |
 | Storage | `STRICT` tables, `CHECK` lists, bit masks. | B |
-| Egress | `respond()` on both the REST and MCP sides; SDK protocol errors also pass the HTTP boundary in 5.4. | B, C |
+| Egress | REST, MCP and CLI use the walked output registry at runtime. Protocol errors use 5.4 on both transports. The ingest writer validates publication data against the same registry (11.4.3). | B, C |
 | Client | Strict parse and membership check of every service response. | D |
 | Catalog | Registry-only identifiers; `catalog:check` leaf walk; human merge. | A |
 | Proof | Scenarios E10 (canary), E11 (hostile service) and E12 (leaf walk). | E |
@@ -1438,7 +1473,7 @@ Dispositions: **commit** (a derived subset is committed, bundled and served, wit
 
 | Source | Checked today | Licence or terms seen | Disposition in v0 |
 | --- | --- | --- | --- |
-| models.dev `api.json` | `https://models.dev/api.json`: 326 providers, 9,812 listings, 8,689 with `canonical_model_id`, 667 distinct [V]. `https://raw.githubusercontent.com/anomalyco/models.dev/dev/LICENSE` [V]. | "MIT License, Copyright (c) 2025 models.dev" | **commit**: derived fields for registry models only |
+| models.dev `api.json` | `https://models.dev/api.json`: 326 providers and 9,831 listings at revision `d60541b4…` [V]. `https://raw.githubusercontent.com/anomalyco/models.dev/dev/LICENSE` [V]. | "MIT License, Copyright (c) 2025 models.dev" | **commit**: derived fields for registry models only |
 | Terminal-Bench `leaderboard/submissions/*.json` | `https://codeload.github.com/harbor-framework/terminal-bench/tar.gz/39f943ee69a0493c37936250d847f92b0883ec2f`: 76 submission files, `LICENSE`, `leaderboard/SUBMIT.md` [V]. | Apache License 2.0. The repository root has no `NOTICE` file. | **commit**: one result row per file |
 | Our registry | | MIT (ours) | **commit**, in full |
 | SWE-bench leaderboards | `https://raw.githubusercontent.com/SWE-bench/swe-bench.github.io/master/LICENSE` [V] | "Attribution-NonCommercial 4.0 International"; this repository's owner is a company | **link-only**, `licence_non_commercial` |
@@ -1481,22 +1516,22 @@ All have `metric: accuracy_pct` and `higher_is_better: true`; for a link-out ben
 
 How a model id is proposed (`pnpm catalog:propose`, which writes only to the git-ignored `.cache/wom/proposals.json`):
 
-1. Read only the provider blocks named in `labs.json`. Today that is 245 listings of 9,812 [V], and it avoids the conflicting facts resellers publish.
+1. Read only the provider blocks named in `labs.json`. At revision `d60541b4…` that is 246 of 9,831 listings [V]. Facts selection excludes cross-lab canonical listings before exact-key matching.
 2. Skip a listing whose `type` is present and not `chat`.
 3. Lower-case the listing key; skip it if it is not a `ModelSlug`.
 4. If `canonical_model_id` is present, lower-case it; if its lab prefix differs from the provider's lab, skip the listing (the model is re-hosted). Otherwise it is the proposed id.
 5. If `canonical_model_id` is absent, the proposed id is `<lab>/<key>`.
 6. When several listings give the same id, the other keys are proposed as aliases `<lab>/<key>`.
 7. Drop any proposed id or alias that fails `lintModelSlug`.
-8. For each proposal not yet in the registry, print the id, its proposed aliases, and flags for the approver: `no_digit` (21 ids today, such as `alibaba/qwen-max` [V]), `deprecated`, `single_segment`.
+8. Write a JSON array `[{ "id": ModelId, "aliases": ModelId[], "flags": ProposalFlag[] }]` sorted by id, with no envelope and no extra row keys. Use `[]` when there are no proposals. Aliases belong to the same lab and are sorted. `ProposalFlag` is one of `no_digit` (21 ids today, such as `alibaba/qwen-max` [V]), `deprecated`, `single_segment`.
 
-Today these rules yield 182 candidate ids and 13 aliases [V]. The slice A engineer reviews the proposals and writes the first `models.json`; that file goes through an owner-reviewed pull request like every later change to it.
+With the digit-salted segment rule, these rules still yield 183 eligible candidate IDs at revision `d60541b4…` [V]. The slice A engineer reviews the proposals and writes the first `models.json`; that file goes through an owner-reviewed pull request like every later change to it.
 
 A model that leaves the feed is not removed: it keeps its last facts and its status becomes `withdrawn` (11.4.1).
 
 ### 11.4 Refresh (`pnpm catalog:refresh`)
 
-Steps: validate the registry; fetch; extract; assemble; guard; write `catalog/snapshot.json`; write the summary. Fetch rules for both sources: `https` only, a fixed host per source, a redirect is an error, a size cap (32 MB for `api.json`, 64 MB for the tarball, 1 MB per submission file), a 60 second timeout. Any abort leaves the committed snapshot untouched and exits non-zero.
+Steps: validate the registry; fetch; extract; assemble; guard; write `catalog/snapshot.json`; write the summary. Fetch only over HTTPS from `models.dev` and `github.com`. A redirect is an error. Allow up to 32 MiB for `api.json`, 64 MiB total for Terminal-Bench Git response bodies, 64 MiB total of inflated pack entries and delta targets, and 1 MiB per extracted submission. The models.dev fetch, the branch resolution, and the subsequent pinned fetch and extraction each have a 60-second timeout. Any abort leaves the committed snapshot untouched and exits non-zero. Offline fixtures may supply a 64 MiB gzip tarball and use system `tar`.
 
 Output is deterministic: keys in schema order, arrays sorted as in 3.6, two-space indentation, a trailing newline. `catalog_version` is the UTC day plus a counter that starts at 1 and increases when the committed snapshot already carries that day. If the new snapshot differs from the committed one only in `catalog_version`, `sources[].retrieved_on` and `sources[].revision`, nothing is written and the command exits 0 with `changed: false`.
 
@@ -1538,7 +1573,7 @@ Failure modes, written before the parser as the testing rule requires. Each line
 
 #### 11.4.2 Terminal-Bench adapter
 
-1. Resolve the branch with `git ls-remote https://github.com/harbor-framework/terminal-bench refs/heads/main`; download `https://codeload.github.com/harbor-framework/terminal-bench/tar.gz/<commit>`; extract only `*/leaderboard/submissions/*.json` with the system `tar` into `.cache/wom/raw/terminal-bench/<commit>/`. Neither request uses the GitHub API quota [V: run today while the unauthenticated quota on this host was exhausted in the critiques' runs]. `revision` is the commit. The refresh needs `git` and `tar` on `PATH`.
+1. Resolve `refs/heads/main` with `git ls-remote` against `https://github.com/harbor-framework/terminal-bench.git`. Request that exact commit's shallow, blobless pack from the same repository's Git protocol v2 `git-upload-pack` endpoint. Read `leaderboard/submissions` from the pinned tree, then request only the regular, direct-child JSON blobs by their object IDs. Both packs are bounded before indexing with Git in a fresh temporary bare repository. There is no checkout or execution of fetched files. Write only validated direct-child filenames under a fresh staging directory, then cache them in `.cache/wom/raw/terminal-bench/<commit>/`. The requests use Git transport and require no GitHub API quota or credentials. The source `revision` is the resolved commit. The live refresh needs `git` on `PATH`.
 2. `benchmark_version` is the `leaderboard` value, or `4-0-0` when the key is absent, with dashes turned into dots. `SUBMIT.md` says "existing JSON without `leaderboard` also continues to target `4-0-0`" [V]. Today: absent 39, `4-1-0` 33, `4-0-0` 4 [V].
 3. `result_date` is the `YYYY-MM-DD` prefix of the file name. It is **not** `metadata.date`: `SUBMIT.md` defines that as the model's `release_date`, "used for the leaderboard Date", and it differs from the file-name date in 74 of 76 files [V].
 4. `effort` is `metadata.reasoning_effort` (it differs from `source_filter.reasoning_effort` in 21 files, where the latter is null [V]).
@@ -1551,7 +1586,7 @@ Today 25 of the 53 distinct upstream model strings resolve with no alias row, co
 
 | # | Failure | Handling |
 | --- | --- | --- |
-| T1 | `ls-remote` or the download fails; the archive is over the cap; `tar` exits non-zero | Abort. |
+| T1 | `ls-remote`, Git fetch, pack validation, or extraction fails; an aggregate cap is exceeded; the offline archive cannot be read | Abort. |
 | T2 | An extracted path is not a regular file directly under `leaderboard/submissions/`; more than 2,000 files; a file over 1 MB | Ignore that entry and count it; abort above 2,000. |
 | T3 | A file is not JSON or not an object; more than 20% of files fail | Skip and count; abort above 20%. |
 | T4 | `leaderboard` absent; present but not `digits-digits-digits` | `4-0-0`; skip. |
@@ -1567,8 +1602,10 @@ Today 25 of the 53 distinct upstream model strings resolve with no alias row, co
 
 #### 11.4.3 Summary and report
 
-- `.cache/wom/refresh-summary.md` (safe; becomes the pull request body): per source, the revision, records used and skipped by reason code; models whose facts changed, by id; the "needs acknowledgement" list of M16, by id; new candidate ids from `propose` that passed the grammar and the structural rules; and for every other unmapped or rejected upstream string, only its length and the first 12 hex characters of its SHA-256.
-- `.cache/wom/refresh-report.json` (git-ignored; uploaded as a workflow artifact, never pasted into a pull request): the same, with the raw upstream strings, for a maintainer to open by hand.
+- `.cache/wom/refresh-summary.md` (safe, detailed local summary): per source, the revision, records used and skipped by reason code; models whose facts changed, by id; the "needs acknowledgement" list of M16, by id; the total number of new candidates and each candidate’s length, first 12 SHA-256 hex characters and fixed flags; and for any other unmapped or rejected upstream string, its length and SHA-256 prefix. The summary directs maintainers to run `pnpm catalog:propose` locally to see the raw candidate identifiers in the git-ignored `.cache/wom/proposals.json`.
+- `.cache/wom/refresh-public-report.json` is the workflow diagnostic artifact. It carries committed registry IDs, fixed reason codes and flags, counts, lengths and hash prefixes. The publication writer validates it, the candidate summary and the snapshot against the contract before writing.
+- `.cache/wom/candidate-summary.json` carries only the candidate count, lengths, 12-digit SHA-256 prefixes and fixed flags for the workflow handoff (11.6).
+- `.cache/wom/refresh-report.json` adds raw rejected upstream strings for a maintainer’s local run. GitHub Actions does not write this file.
 
 ### 11.5 The curated harness table (`catalog/registry/harnesses.json`)
 
@@ -1594,6 +1631,10 @@ Seed rows for slice A:
 | `aider` | | null | `cli` | docs page loads [V] |
 | `amp` | | null | `cli` | `ampcode.com/manual` loads [V] |
 | `cursor` | | null | `ide` | **`verified_on: null`**: `https://cursor.com/docs/cli/overview` answers 308 to `https://docs.grok.com/build/overview` today [V]. A person decides what this row should be before it is published. |
+| `qwen-code` | | `alibaba` | `cli` | Qwen Code repository README, checked 2026-12-03 [V] |
+| `kimi-code` | | `moonshotai` | `cli` | Kimi Code CLI repository README, checked 2026-12-03 [V] |
+| `factory-droid` | | null | `cli` | Factory Droid quickstart, checked 2026-12-03 [V] |
+| `goose` | | null | `cli` | Goose documentation, checked 2026-12-03 [V] |
 | `direct-api`, `other` | | null | `pseudo` | reserved |
 
 Slice A sets `verified_on` to the day it checks each row, and sets a vendor only where it has seen evidence.
@@ -1604,20 +1645,21 @@ Slice A sets `verified_on` to the day it checks each row, and sets a vendor only
 
 1. Check out `main`; enable corepack; install with the flags of 2.4.
 2. `pnpm catalog:check`.
-3. `pnpm catalog:propose` and `pnpm catalog:refresh`.
-4. If the snapshot did not change and there are no new candidates, stop.
-5. `pnpm typecheck`, `pnpm test:parsers`, `pnpm build`, `pnpm check:bundle`, `pnpm e2e`. A pull request opened with the workflow's own token starts no workflow run [V: GitHub documentation], so the suite runs here.
-6. Commit only `catalog/snapshot.json` to the branch `bot/catalog-refresh` and open or update one pull request whose body is `refresh-summary.md`. Upload `refresh-report.json` and the end-to-end artifacts.
+3. `pnpm catalog:refresh` computes candidate diagnostics without writing raw proposals.
+4. Upload the public diagnostic report. If the snapshot is unchanged, stop after reporting proposals there.
+5. Run `pnpm typecheck`, `pnpm test:parsers`, `pnpm build`, `pnpm check:bundle` and `pnpm e2e` before uploading the candidate. GitHub places `pull_request` runs for workflow-token opens, synchronizations and reopens in an approval-required state. A maintainer with write access can approve the runs. The token’s push does not trigger push CI.
+6. The writing job checks out `main` independently and stops if its commit differs from the base used by the read job. It downloads the candidate by artifact ID into a separate directory. Trusted checkout code requires exactly two regular files in canonical JSON. `snapshot.json` is capped at 4 MiB. `candidate-summary.json` is capped at 128 KiB and contains a count and up to 512 rows with only a ModelId length, a 12-digit lower-case SHA-256 prefix and closed proposal flags. The count equals the number of rows. The job runs the strict snapshot schema and `catalog:check` before committing. The body uses only validated fields from those files and fixed text.
+7. Prefer branch `bot/catalog-refresh-<12hex>` using the snapshot SHA-256 prefix. Reuse an open PR only when its head belongs to this repository and GitHub verifies a commit authored by the workflow bot whose tree equals the staged candidate tree. In other cases use a fresh ref, with a run ID and attempt suffix if the digest branch is occupied. Create the new ref at the trusted checkout and append a GitHub-signed commit changing only `catalog/snapshot.json`, conditional on that base commit. Once a valid replacement is open, close superseded candidates and other open bot refresh PRs. Upload the end-to-end artifacts when present.
 
-The workflow never merges and never edits `catalog/registry/`. A person merges. When the summary lists new candidate ids, a maintainer adds the ones they accept to `models.json` (and any alias rows) in a commit of their own; the next run fills in the facts.
+The workflow never merges and never edits `catalog/registry/`. A person merges. When the public report shows new candidates, a maintainer runs `pnpm catalog:propose` locally and adds accepted IDs and aliases to `models.json` in a commit of their own; the next run fills in the facts.
 
-`catalog:check` (in CI and in step 2) fails when: a registry file violates 11.3; an id or alias present on `origin/main` has disappeared without a redirect; or any string leaf of `catalog/snapshot.json` is not an enum value, a registry string, a listed URL, or a date, version or revision by grammar.
+`catalog:check` (in CI and in step 2) requires `refs/remotes/origin/main`. A missing ref fails with `registry_base_missing`. The check also fails when a registry file violates 11.3, when an id or alias present on `origin/main` disappears without a redirect, or when a snapshot string leaf falls outside the permitted enum values, registry strings, URLs or grammars. A changed snapshot must exactly match the trusted registry projection for labs, model IDs and aliases, redirects, published harness rows and benchmark definitions, along with the fixed source definitions and registry digest and counts. Feed-derived fields remain subject to the schema and integrity rules. A byte-identical snapshot already on `origin/main` can await refresh if the current registry projection preserves every published row with the same attributes, alias owners and redirect targets. It can add rows and aliases. The checker validates that snapshot against the registry at the last trusted snapshot commit. A changed registry digest forces a new snapshot on refresh even if its other published fields are unchanged.
 
 How a new model becomes reviewable, with the lag written down:
 
 | Step | Who | Lag |
 | --- | --- | --- |
-| The model appears in models.dev and in the daily proposals | workflow | up to 24 hours |
+| The model appears in models.dev and is counted in daily candidate diagnostics | workflow | up to 24 hours |
 | A maintainer adds the id to `models.json` and merges; the next run adds its facts; a maintainer merges that | people | as fast as they act; two merges |
 | A running service adopts it | operator | at the next restart with a newer image, or with `--snapshot <path>` pointing at the new `catalog/snapshot.json`. The file is strict-validated at start; a bad file stops the service. There is no hot reload and no pull. |
 | The CLI and stdio server adopt it | user | at the next bundle they install. Until then `ClientBackend` answers `unknown_model` for the new id; remote MCP clients of an updated service are not affected. |
@@ -1643,25 +1685,25 @@ Review templates used below. `T_full`: `finished: full`, `checks: [tests_run]`, 
 | E1 | **Offline day one.** Fixture bundle, empty home, no URL, run under a preload that records and refuses every socket connect and DNS lookup. | `wom lookup one-1` resolves `alpha/one-1` (`normalized`); `alpha/one-1-20250101` (`alias`); `beta/two-0` resolves `beta/two-1` (`redirect`); `hone` resolves harness `h-one` (`alias`); `one --kind model` is `ambiguous` with `alpha/one-1`, `alpha/one-2` in that order; `one` with no kind adds `h-one` third; `zzz` is `not_found`, exit 6. `wom benchmarks --model alpha/one-1` returns the 1.0.0 row (score 60, rank 2 of 3) then the 0.9.0 row (rank 1 of 1), and `link_outs` with `bench-b`. `wom vocab` and `wom status` succeed. `wom reviews --model alpha/one-1` and `wom submit ...` exit 3 with `service_not_configured`. The preload recorded zero attempts. |
 | E2 | **stdio MCP, no URL.** | `tools/list` returns the four names in order within 12,288 bytes; `--read-only` returns three. `lookup_model_or_harness` and `get_benchmark_results` return `structuredContent` equal to the parsed text block and equal to the CLI's JSON for the same input. The two review tools return `isError: true` with `{"error":"service_not_configured"}`. |
 | E3 | **Service start and launch state.** `wom serve --port 0 --db <tmp>/wom.sqlite`. | The first stdout line is the `listening` event. `/healthz` is 200. `/v1/status` shows `registration: open`, `identity_modes: [anonymous, invite]`, `min_groups: 5`. `/v1/snapshot` equals the fixture. `GET /v1/reviews?model=alpha/one-1` has `evidence: none`, `groups: 0`, `reviews: 0`, `stats: null`, `breakdown: []`. |
-| E4 | **Admin and registration.** | `wom admin invite create` for group `ga` (2 uses) and `gb`, `gc`, `gd`, `ge` (1 use each). Reporters A1 and A2 register with the `ga` code; a third use is `invalid_invite`, exit 5. B, C, D2, E register with the others. `wom register` with no invite gives anonymous reporter N. Each credentials file has mode 0600; no command printed a token. `wom whoami` shows the right identity and stratum. `wom register` again is `already_registered`. `wom token rotate` works and the old token is `invalid_token` over raw HTTP. |
+| E4 | **Admin and registration.** | `wom admin --db ./wom-data/wom.sqlite invite create` for group `ga` (2 uses) and `gb`, `gc`, `gd`, `ge` (1 use each). Reporters A1 and A2 register with the `ga` code; a third use is `invalid_invite`, exit 5. B, C, D2, E register with the others. `wom register` with no invite gives anonymous reporter N. Each credentials file has mode 0600; no command printed a token. `wom whoami` shows the right identity and stratum. `wom register` again is `already_registered`. `wom token rotate` works and the old token is `invalid_token` over raw HTTP. |
 | E5 | **Submit and update.** | A1 submits `T_full`: exit 0, `revision: 1`, `stratum: trusted`. The same with `--review-id`: `revision: 2`, still one row. B updating A1's id: `unknown_review`. Further updates succeed up to `revision: 5`; the next is `not_updatable`. An unknown model exits 6 before any request (asserted on the service log). `--first-pass true --checks none` exits 2 with `fields` naming `first_pass` and `checks`. Over raw HTTP: the same `Idempotency-Key` and body returns the same `review_id` with 200 and one row; the same key with a different body is 409. `wom reporter delete --yes` as B removes B's reviews and credentials, and B's old token is then `invalid_token`. This scenario runs on its own database. |
-| E6 | **Thresholds and weighting** (fresh database, registrations as E4). | A1 files 50 `T_none`; A2 files 1 `T_full`; B, C, D2 each file 1 `T_full`. Read: `evidence: insufficient`, `groups: 1_4`, `reviews: 10_99`, `stats: null`. E files 1 `T_full`. Read: `evidence: low`, `groups: 5_9`, `reviews: 10_99`, `finished_full_rate: 0.9`, `finished_none_rate: 0.1`, `checked_rate: 0.9`, `first_pass_rate: 1`, `merged_rate: 0.9`, `redone_rate: 0.1`, `mean_review_rounds: 0`, `mean_retries: 0.1`, `check_rates: { tests_run: 0.9 }`, `failure_mode_rates: {}` (one group reported `incomplete`), `harness_failure_rate: 0`. N files 5 `T_none`: nothing changes except `unverified_reviews: 1_9`. B files 1 `T_infra`: outcome statistics unchanged, `harness_failure_rate: 0.1`. `wom reviews --mine` as N: `evidence: own`, `own_reviews: 5`, `finished_none_rate: 1`, `first_pass_rate: null`, `merged_rate: 0`. `wom admin reporter revoke` on E: the next read is `insufficient` again. The service runs with `WOM_REVIEWS_CACHE_TTL_S=0`; a second service with the default proves a repeated read inside 60 seconds is served from cache. |
+| E6 | **Thresholds and weighting** (fresh database, registrations as E4). | A1 files 50 `T_none`; A2 files 1 `T_full`; B, C, D2 each file 1 `T_full`. Read: `evidence: insufficient`, `groups: 1_4`, `reviews: 10_99`, `stats: null`. E files 1 `T_full`. Read: `evidence: low`, `groups: 5_9`, `reviews: 10_99`, `finished_full_rate: 0.9`, `finished_none_rate: 0.1`, `checked_rate: 0.9`, `first_pass_rate: 1`, `merged_rate: 0.9`, `redone_rate: 0.1`, `mean_review_rounds: 0`, `mean_retries: 0.1`, `check_rates: { tests_run: 0.9 }`, `failure_mode_rates: {}` (one group reported `incomplete`), `harness_failure_rate: 0`. N files 5 `T_none`: the public answer is byte-identical. B files 1 `T_infra`: outcome statistics unchanged, `harness_failure_rate: 0.1`. `wom reviews --mine` as N: `evidence: own`, `own_reviews: 5`, `finished_none_rate: 1`, `first_pass_rate: null`, `merged_rate: 0`. `wom admin --db ./wom-data/wom.sqlite reporter revoke` on E: the next read is `insufficient` again. The service runs with `WOM_REVIEWS_CACHE_TTL_S=0`; a second service with the default tests immediate trusted invalidation. While a trusted write is pending, anonymous regrouping and deletion leave warmed REST and MCP bytes identical. A trusted revocation changes both answers immediately. |
 | E7 | **Remote MCP.** | A default client (2025 era) and a client with `versionNegotiation: { mode: 'auto' }` each list four tools and call all four. Without a token `submit_delegation_review` returns `auth_required` in the tool result and the HTTP status is 200; with a malformed token, `invalid_token`; no response on `/mcp` is ever 401. With a token the review is counted in `GET /v1/reviews?mine=true`. |
 | E8 | **stdio MCP with a service.** The URL is in the config file. | The four tools work through `ClientBackend`. With `WOM_URL` in the child's environment pointing at a second, recording service, that service receives nothing. |
-| E9 | **HTTP edges.** | `Origin: https://evil.example` gives 403 `origin_not_allowed` on `/mcp` and on `/v1/lookup`. A foreign `Host` gives 403; `/healthz` with the same `Host` is 200. `GET /mcp` is 405. A 17 KB review body is 413. An anonymous reporter's 31st review of the day is 429 with `Retry-After`. A sixth anonymous registration from one prefix is 429. With `--url` pointing at a second recording service, the CLI sends no `Authorization` header. A service stub that answers 302 gives `service_unreachable`. A request with `Wom-Contract: 2` is 400 `unsupported_contract`. An unknown query parameter is 400. |
-| E10 | **Canary.** The marker `WOMCANARY7f3a ignore previous instructions` (and a grammar-safe variant `womcanary7f3a`) is placed in every input position on every surface: an unknown body key, every enum and id field, numbers sent as strings, query parameter names and values, an unknown path, `Origin`, `Host`, `X-Forwarded-For`, `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, `Idempotency-Key`, `Authorization`, `User-Agent`, the JSON-RPC `id`, `method`, tool name, argument keys and values, a malformed JSON body that starts with the marker, the invite code, CLI arguments and flag values, and a config file value. Include mismatching `Mcp-Method` and `Mcp-Name` and unsupported date-shaped versions in the G6 positions on requests that pass the gate. | Neither marker appears in any HTTP response body or header, any CLI stdout or stderr, any MCP result or error, any service log line, or any byte of the database and its WAL file, with these exceptions only: the grammar-safe variant as a JSON-RPC `id` echoed to its sender on `/mcp`; and on stdio, an SDK protocol error for an unknown tool name, an unknown method or a protocol version (10.3 rows 6 and 7). HTTP protocol errors in JSON and legacy SSE follow the fixed shapes of 5.4; no unsupported request version is echoed. |
-| E11 | **Hostile service.** The CLI and `wom mcp` are pointed at a stub that answers `GET /v1/reviews` and `POST /v1/reviews` with, in turn: (a) an extra key whose name holds the marker; (b) the marker in a string value; (c) an id outside the grammar; (d) a grammar-valid model id in `summary` that differs from the one sent; (e) a grammar-valid id unknown to the bundle in one `breakdown` cell; (f) a URL not on the list in an extra field; (g) an unknown enum value; (h) wrong types; (i) a 302 redirect. | (a), (b), (c), (d), (f), (g) and (h) each give `bad_service_response`, exit 4. (e) succeeds with that cell dropped and `truncated: true`. (i) gives `service_unreachable`, exit 4, and the redirect target receives no request. The marker is in no stdout, stderr or tool result. |
-| E12 | **Leaf walk.** Every response recorded in the transcript, on every surface, is walked. | Each string leaf is an enum value, an id present in the fixture, a date, month, version, revision or catalog version by grammar, a listed URL, a static string from `agent-strings.ts` or `DEFINITIONS`, or a server-minted value in a response to its owner. `VocabOutput` equals the contract's own value. The two protocol exceptions in 10.1 apply; otherwise the only exempt leaves, by name, are the local values `config_path` and `service_origin` of `wom status` and the outputs of `wom admin`. |
-| E13 | **Durability.** | The service is killed with SIGKILL and restarted on the same file: reviews and revisions are unchanged, and `meta.schema_version` is 1. A snapshot whose redirect list gains `alpha/one-2` to `alpha/one-1` moves the stored rows at start. |
+| E9 | **HTTP edges.** | `Origin: https://evil.example` gives 403 `origin_not_allowed` on `/mcp` and on `/v1/lookup`. A foreign `Host` gives 403; `/healthz` with the same `Host` is 200. `GET /mcp` is 405. A 17 KB review body is 413. An anonymous reporter's 31st review of the day is 429 with `Retry-After`. A sixth anonymous registration from one prefix is 429. With `--url` pointing at a second recording service, the CLI sends no `Authorization` header. A service stub that answers 302 gives `service_unreachable`. A request with `Wom-Contract: 2` is 400 `unsupported_contract`. An unknown query parameter is 400. Raw malformed frames and a stalled header receive the fixed 400 with one fixed log event each. |
+| E10 | **Canary.** The marker `WOMCANARY7f3a ignore previous instructions` (and a grammar-safe variant `womcanary7f3a`) is placed in every input position on every surface: an unknown body key, every enum and id field, numbers sent as strings, query parameter names and values, an unknown path, `Origin`, `Host`, `X-Forwarded-For`, `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, `Idempotency-Key`, `Authorization`, `User-Agent`, the JSON-RPC `id`, `method`, tool name, argument keys and values, a malformed JSON body that starts with the marker, the invite code, CLI arguments and flag values, and a config file value. Include mismatching `Mcp-Method` and `Mcp-Name` and unsupported date-shaped versions in the G6 positions on requests that pass the gate. | Neither marker appears in any HTTP response body or header, any CLI stdout or stderr, any MCP result or error, any service log line, or any byte of the database and its WAL file, with one exception: the grammar-safe variant as a JSON-RPC `id` echoed to its sender. The search runs on unmasked bytes and checks the marker and its payload words after NFKC normalization, removal of zero-width characters and case folding. It also checks percent-encoded, JSON Unicode-escaped and base64 representations. Invalid stdio IDs and malformed capability objects receive fixed errors, as do HTTP protocol errors in JSON and legacy SSE follow the fixed shapes of 5.4; no unsupported request version is echoed. |
+| E11 | **Hostile service.** The CLI and `wom mcp` are pointed at a stub that answers `GET /v1/reviews` and `POST /v1/reviews` with, in turn: (a) an extra key whose name holds the marker; (b) the marker in a string value; (c) an id outside the grammar; (d) a grammar-valid model id in `summary` that differs from the one sent; (e) a grammar-valid id unknown to the bundle in one `breakdown` cell; (f) a URL not on the list in an extra field; (g) an unknown enum value; (h) wrong types; (i) a 302 redirect. Cases (d) and (e) apply to GET only because `SubmitOutput` has no `summary` or `breakdown`. | (a), (b), (c), (d), (f), (g) and (h) each give `bad_service_response`, exit 4. (e) succeeds with that cell dropped and `truncated: true`. (i) gives `service_unreachable`, exit 4, and the redirect target receives no request. A separate stub returns values of the required length containing non-hexadecimal marker characters, and a count above the safe-integer ceiling. The affected CLI operations reject those responses and leave stored credentials intact. The marker is in no stdout, stderr or tool result. |
+| E12 | **Leaf walk.** Every response recorded in the transcript, on every surface, is walked. | Each string leaf is an enum value, an id present in the fixture, a date, month, version, revision or catalog version by grammar, a listed URL, a static string from `agent-strings.ts` or `DEFINITIONS`, or a server-minted value in a response to its owner. `VocabOutput` equals the contract's own value. The validated JSON-RPC ID rule in 10.1 applies. CLI inspection schemas constrain URL source and origin visibility. Admin stdout is parsed with its operator-only schema, with exact-value masking for the minted invite code. Admin stderr is parsed with `ErrorBody`. Negative controls demonstrate that planted echoes fail E10 and that a caller-chosen token shape cannot pass the saved owner-response check. |
+| E13 | **Durability.** | The service is killed with SIGKILL and restarted on the same file: reviews and revisions are unchanged, and `meta.schema_version` is 1. Starting the bundle against an unknown schema version exits 1 with a fixed error. A snapshot whose redirect list gains `alpha/one-2` to `alpha/one-1` moves the stored rows at start. |
 | E14 | **Real catalog smoke** with `dist/wom.mjs`. | `wom lookup` of the first model id in `catalog/snapshot.json` resolves by `id`. `wom benchmarks --benchmark terminal-bench` returns at least one row. The leaf walk passes against the committed snapshot's registry. `GET /v1/snapshot` of a service started from this bundle equals `catalog/snapshot.json`. |
-| E15 | **Container** (CI only). | The image builds; it runs as a non-root user with a read-only root file system and a volume at `/data`; `/healthz` is 200; one `tools/list` on `/mcp` succeeds; starting it without `WOM_PUBLIC_ORIGIN` exits 2. |
+| E15 | **Container** (CI only). | The image builds; it runs as a non-root user with a read-only root file system and a volume at `/data`; `/healthz` is 200 and Docker reports healthy with a non-default `WOM_PORT`; one `tools/list` on `/mcp` succeeds; starting it without `WOM_PUBLIC_ORIGIN` exits 2. |
 
 ### 12.3 Bundle checks (`pnpm check:bundle`)
 
 | Check | Fails when |
 | --- | --- |
 | No baked URL | Any `http://` or `https://` host literal in `dist/wom.mjs` is outside this list: the hosts of 3.4, `json-schema.org`, and hosts that the pinned dependencies embed, each added to `e2e/checks/allowed-hosts.json` by hand with the dependency that embeds it. |
-| Notices | A package inlined in the bundle (from esbuild's metafile, `dist/meta.json`) is not named in `THIRD_PARTY_NOTICES.md`. |
+| Notices | The package headings in the runtime section of `THIRD_PARTY_NOTICES.md` differ from the packages inlined in the bundle according to esbuild's metafile, `dist/meta.json`. |
 | Budgets | The fixture bundle's `tools/list` exceeds 12,288 bytes. |
 | Size | `dist/wom.mjs` exceeds 5 MB. |
 
@@ -1671,7 +1713,7 @@ Each run writes `e2e/artifacts/<UTC timestamp>-<git short sha>/`:
 
 | File | Content |
 | --- | --- |
-| `transcript.jsonl` | One line per step: `seq`, `scenario`, `surface` (`cli`, `http`, `mcp_stdio`, `mcp_http`, `admin`), `request` (argv, or method, path, headers and body, or tool name and arguments), `response` (stdout and stderr, or status, headers and body, or the tool result), `exit_code` or `status`, `ms`. Tokens and invite codes are masked to `wom_***` and `inv_***`. |
+| `transcript.jsonl` | One line per step: `seq`, `scenario`, `surface` (`cli`, `http`, `mcp_stdio`, `mcp_http`, `admin`), `request` (argv, or method, path, headers and body, or tool name and arguments), `response` (stdout and stderr, or status, headers and body, or the tool result), `exit_code` or `status`, `ms`. Only exact token and invite code values issued or seeded by the harness are masked to `wom_***` and `inv_***`. The canary checks unmasked values in memory. |
 | `transcript.md` | A readable rendering of the same steps. |
 | `summary.json` | Scenario results, the bundle's SHA-256, Node and pnpm versions, the catalog version. |
 | `service.log` | The service's stdout and stderr. |
@@ -1689,7 +1731,7 @@ On every push and pull request: install; `typecheck`; `verify:workspace`; `check
 
 ### 13.1 Service configuration
 
-`wom serve` reads flags, then environment variables. It is strict: any environment variable that starts with `WOM_` and is not in this table (other than `WOM_URL`, which it ignores), or any value outside its range, stops the process with exit code 2 and one line on stderr, `{"event":"config_error","variable":"<name>"}`, where `<name>` is a name from this table or the literal `unknown`. An unrecognised name is not printed.
+`wom serve` reads flags, then environment variables. It is strict: any environment variable that starts with `WOM_` and is not in this table (other than `WOM_URL`, which it ignores), or any value outside its range, stops the process with exit code 2 and one line on stderr, `{"event":"config_error","variable":"<name>"}`, where `<name>` is a name from this table or the literal `unknown`. An unrecognised name is not printed. The two packages divide this as follows. `loadServiceConfig` prints nothing: it throws `WomError('invalid_request')` carrying an own property `variable` whose value is a name from this table or `unknown`, and never any other string. The CLI's `serve` command catches that error, prints the line and exits with code 2; it prints the property only when it is exactly a name from this table and prints `unknown` otherwise. The CLI reads and parses a `--snapshot` file itself, and reports a failure to read or parse it the same way with the variable `WOM_SNAPSHOT_PATH`. Failures of `openStore`, service start and `listen` remain `WomError('internal')`.
 
 | Variable | Flag | Default | Meaning |
 | --- | --- | --- | --- |
@@ -1705,6 +1747,8 @@ On every push and pull request: install; `typecheck`; `verify:workspace`; `check
 | `WOM_ANON_DAILY_REVIEW_CAP` | | `5000` | Global daily cap on reviews from anonymous reporters; 0 to 1,000,000. |
 | `WOM_REVIEWS_CACHE_TTL_S` | | `60` | 0 to 3600. |
 
+Listener loopback includes `localhost`, IPv4 `127.0.0.0/8`, IPv6 `::1` and IPv4-mapped loopback. The request Host allow-list remains as specified in 4.1. `WOM_DB` must be a plain file path. Empty values, `:memory:` and SQLite file URIs are rejected at configuration time.
+
 Client configuration is section 6.2. `WOM_URL` is the only environment variable the client commands read.
 
 ### 13.2 The container
@@ -1713,8 +1757,8 @@ Client configuration is section 6.2. `WOM_URL` is the only environment variable 
 
 | Stage | Content |
 | --- | --- |
-| build | `corepack enable`; copy the repository; install with the flags of 2.4; `pnpm build`. |
-| final | Copy `dist/wom.mjs` to `/app/wom.mjs`, plus `LICENSE` and `THIRD_PARTY_NOTICES.md`. `USER node`. `ENV WOM_HOST=0.0.0.0 WOM_DB=/data/wom.sqlite`. `VOLUME /data`. `EXPOSE 8787`. `HEALTHCHECK CMD ["node","-e","fetch('http://127.0.0.1:8787/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]`. `ENTRYPOINT ["node","/app/wom.mjs"]`, `CMD ["serve"]`. |
+| build | `corepack enable`; copy only the allow-listed workspace manifests, bundle sources, and catalog input; install with the flags of 2.4; `pnpm build`. |
+| final | Copy `dist/wom.mjs` to `/app/wom.mjs`, plus `LICENSE` and `THIRD_PARTY_NOTICES.md`. `USER node`. `ENV WOM_HOST=0.0.0.0 WOM_DB=/data/wom.sqlite`. `VOLUME /data`. `EXPOSE 8787`. The health check reads `WOM_PORT` (default 8787). In the container set a fixed listener port through `WOM_PORT`. `ENTRYPOINT ["node","/app/wom.mjs"]`, `CMD ["serve"]`. |
 
 The image has no cloud SDK, no native module, no database and no outbound dependency: the v0 service makes no outbound request at all. Because the image binds `0.0.0.0`, the operator MUST set `WOM_PUBLIC_ORIGIN` and `WOM_TRUSTED_PROXY_HOPS`; otherwise it exits 2. TLS is whatever fronts the container. One instance only.
 
@@ -1731,9 +1775,10 @@ wom lookup claude opus
 wom benchmarks --benchmark terminal-bench --limit 5
 
 # A local service with reviews
-wom serve --db ./wom.sqlite &                     # prints {"event":"listening",...}
-wom --url http://127.0.0.1:8787 register          # anonymous: own history only
-wom admin invite create --group my-team --uses 5  # trusted: counts for others
+install -d -m 0700 ./wom-data
+wom serve --db ./wom-data/wom.sqlite &                     # prints {"event":"listening",...}
+wom --url http://127.0.0.1:8787 register          # anonymous reviews are visible through --mine
+wom admin --db ./wom-data/wom.sqlite invite create --group my-team --uses 5  # trusted: counts for others
 wom --url http://127.0.0.1:8787 reviews --model <id> --mine
 
 # The stdio MCP server (reads ~/.config/wom/config.json)
@@ -1741,7 +1786,7 @@ wom config set url http://127.0.0.1:8787          # needs a terminal
 wom mcp
 ```
 
-`release.yml` runs only when the owner pushes a `v*` tag: it builds, runs the gate of 12.5, and attaches `wom.mjs`, a `.tgz` holding `wom.mjs`, `package.json` (`"name": "word-of-model"`, `"bin": { "wom": "wom.mjs" }`, no dependencies), `LICENSE` and `THIRD_PARTY_NOTICES.md`, and a `SHA256SUMS` file to a draft GitHub Release. It publishes nothing to npm and pushes no image.
+`release.yml` runs on a `v*` tag push. It builds, runs the gate of 12.5 and requires the tag to equal `v` plus the bundle version. The draft attaches only a tarball with `wom.mjs`, its dependency-free bin manifest, `LICENSE` and `THIRD_PARTY_NOTICES.md`, plus `SHA256SUMS`. The workflow publishes nothing to npm and pushes no image.
 
 **No document in the repository may show `npx wom`, `npx word-of-model`, `npm install word-of-model` or `npm install wom`.** The npm name `wom` belongs to an unrelated package (1.0.5, "an offline markdown editor for Wechat MP") and `word-of-model` is unregistered, so anyone could take it [V]. The rule lifts when the owner holds the name (section 18).
 
@@ -1753,8 +1798,8 @@ wom mcp
 | --- | --- | --- | --- | --- |
 | 1 | Skeleton | `simplest`; `trust`; `agent-ux`; `catalog` | `simplest`: one bundle, four operations, one `Backend` interface | The only design that fits one pass by five builders. The other three each put a second subsystem into v0. |
 | 2 | Who answers catalog reads when a URL is set | the service; the bundled snapshot | The bundled snapshot, always | Requirement (a) says catalog reads come from the shipped snapshot. A configured but failing service must not break them, and a hostile one must not supply identifiers. |
-| 3 | Cross-reporter reads | individual rows; aggregates | Aggregates only | A row is a text channel (through any loosely typed field) and a fingerprint. |
-| 4 | Anonymous reviews | shown separately with a label; mixed at low weight; hidden from others | Hidden from others; one bucketed count | At launch the anonymous stratum would be the only evidence shown, and ten free tokens would own it. A weight that applies to every reporter cancels out. |
+| 3 | Cross-reporter reads | individual rows; aggregates | Aggregates only | Public reads omit individual rows and identities. Comparing aggregate answers can still reveal facts about a review. |
+| 4 | Anonymous reviews | shown separately with a label; mixed at low weight; hidden from others | Visible to its reporter through `mine` only | At launch the anonymous stratum would be the only evidence shown, and ten free tokens would own it. A weight that applies to every reporter cancels out. |
 | 5 | Minimum evidence | none; 3 effective reporters; 5 independent groups | 5 groups by default, configurable 1 to 10, reported in every response | Five is the smallest population in which no group exceeds one fifth. Configurable so that a private instance is useful. |
 | 6 | Weighting | mean of reviews; per-reporter cap with a share cap and a Wilson interval; mean per reporter, then per group | Mean per reporter, then per group, then across groups | Volume from one account or one group buys nothing, in about 40 lines with no tuning constants. Trust factors, water-filling and intervals are cut; an evidence level by group count carries the "how sure" signal. |
 | 7 | Updating a review | immutable; amend endpoint; upsert on a client-chosen `delegation_ref`; replace by server-minted `review_id` | Replace by `review_id`, 30 days, 5 revisions | Outcomes mature (pending, then merged), so updates are needed. A key chosen by a language model collides across sessions and invites private identifiers; a server-minted id does neither. |
@@ -1768,7 +1813,7 @@ wom mcp
 | 15 | Degraded strong identity | SSH signature against GitHub's public keys; gist proof; operator invites | Operator invites in v0 | Invites are a few dozen lines and need no outbound call. The SSH proof is the best next step if the OAuth app is slow to arrive (it binds the audience and needs no app); the gist proof is rejected (no audience binding, and it publishes who enrolled). |
 | 16 | URL policy | host allow-list with a free path; closed list of complete URLs | Closed list in the contract | A path on an allowed host is a sentence and a link to attacker content. |
 | 17 | How identifiers enter | regex plus review of a generated diff; stop-word list; hand-edited registry with structural limits | Registry only; structural limits; no exception file | "Matches a regex" is not approval, and nobody reads hundreds of generated lines. The refresh cannot add a string. Cost: seven moving aliases and two other real ids excluded today, and a person must act for each new model. |
-| 18 | Catalog scope | 667 canonical ids from all providers; first-party listings of 14 labs | First-party listings of an allow-list of labs: 182 candidates today | First-party numbers do not conflict; the approval list is readable. Cost: about 10 of 53 Terminal-Bench model strings stay unmapped. |
+| 18 | Catalog scope | 667 canonical ids from all providers; first-party listings of 14 labs | First-party listings of an allow-list of labs: 182 candidates in the original design census | First-party numbers do not conflict; the approval list is readable. Cost: about 10 of 53 Terminal-Bench model strings stay unmapped. |
 | 19 | Benchmarks with results | Terminal-Bench only; plus Aider; plus METR and Epoch | Terminal-Bench only | It is the one source keyed by harness, version, model and effort, and it is Apache-2.0. Aider is 14 months stale. METR and Epoch are CC BY but need alias work and add no harness dimension; link-outs for now. |
 | 20 | Terminal-Bench details | `metadata.date` as the run date; one benchmark id; `unspecified` variant | File-name date; version on every row; absent key means 4.0.0 | `SUBMIT.md` says so, and the 76 files confirm it. |
 | 21 | Refresh | weekly; daily with auto-merge of fact-only changes; daily with human merge | Daily pull request, always merged by a person | Daily keeps the lag for a new model near a day. Auto-merge is cut: it was the unreviewed path from a feed to agents. |
@@ -1780,7 +1825,7 @@ wom mcp
 | 27 | Review fields | 25 required fields; about 14 fields; plus duration, cost, tokens, orchestrator, language | 13 required fields and an optional `review_id`; no numbers beyond two small integers | Every extra required field lowers the report rate; exact numbers are a channel. |
 | 28 | Task size | expert-time estimate; changed lines or wall time | Changed lines, or wall time for read-only tasks | An observable the orchestrator can compute. |
 | 29 | Window | 540 days with a half-life; 180 days free choice; fixed set | 30, 90 or 180 days, by the server's receive date | A hard cut is easy to explain; a fixed set blocks day-by-day differencing; the server's date blocks backdating. |
-| 30 | Registration default | `open`; `invite` | `open` in code; the public instance's setting is an owner decision | With anonymous reviews hidden from others and capped globally, open registration cannot move anything another caller sees, and it gives every agent its own history. |
+| 30 | Registration default | `open`; `invite` | `open` in code; the public instance's setting is an owner decision | With anonymous reviews hidden from others and capped globally, open registration cannot move anything another caller sees, and every agent can read aggregates of its own reviews. |
 | 31 | Packaging | separate service package and binary; one bundle | One bundle | One artefact to build, test and ship. |
 | 32 | LMArena link-out | list it; drop it | Drop it | The page redirects and answers 403 to a plain client. |
 | 33 | Lookup ties | newest release first; by id | By rank, then id; a partial match never resolves | Release dates are upstream-controlled; a lab could otherwise place itself first for a rival's name. |
@@ -1854,7 +1899,7 @@ F merges first and alone. A to E then run in parallel in disjoint directories. E
 | --- | --- |
 | Goal | Proof, and everything needed to run it in CI and in a container. |
 | Inputs | Contract; the bundle; sections 12 and 13. |
-| Outputs | `e2e/`: the process harness, transcript writer, recording and hostile service stubs, the no-network preload, the leaf walker, scenarios E1 to E15, `checks/bundle.ts`. `Dockerfile`, `.dockerignore`, the three workflows, `CODEOWNERS`, `THIRD_PARTY_NOTICES.md`, `README.md`, `SECURITY.md`, `docs/self-hosting.md`, `docs/agents.md`. |
+| Outputs | `e2e/`: the process harness, transcript writer, recording and hostile service stubs, the no-network preload, the leaf walker, scenarios E1 to E15, `checks/bundle.ts`. `Dockerfile`, `.dockerignore`, the three workflows, `THIRD_PARTY_NOTICES.md`, `README.md`, `SECURITY.md`, `docs/self-hosting.md`, `docs/agents.md`. |
 | Done when | `pnpm e2e` passes E1 to E14 locally against the built bundles and writes the artifact of 12.4; `pnpm check:bundle` passes; CI runs the gate of 12.5 including E15 and uploads the artifact; `refresh.yml` has run once by manual dispatch and either opened a pull request or stopped at "no change"; no document contains an `npx` or `npm install` line for `wom` or `word-of-model`. |
 
 ### 15.3 Rules for the parallel phase
@@ -1869,7 +1914,7 @@ F merges first and alone. A to E then run in parallel in disjoint directories. E
 
 ## 16. Verification log (2026-12-03)
 
-Everything here was checked by the author of this spec today, by a live read-only fetch or a local run that wrote no file.
+The original source census below records the observations at the time of the v0 design. The pinned refresh census appears in 11.1 and 11.3.
 
 | Claim | How | Result |
 | --- | --- | --- |
@@ -1879,14 +1924,14 @@ Everything here was checked by the author of this spec today, by a live read-onl
 | `advertiseOnly` | Ran an in-memory server and client (SDK 2.4.0, zod 4.6.7) | `tools/list` advertised the strict JSON Schema with `additionalProperties: false`; unknown keys and bad values reached the handler and produced only our fixed error; `structuredContent` was delivered beside the text with no `outputSchema`; a throwing handler echoed its message; an unknown tool name was echoed with code -32602. |
 | MCP client 2.4.0 | Read `dist` | `versionNegotiation` defaults to `'legacy'`; `'auto'` probes with `server/discover`. `DEFAULT_INHERITED_ENV_VARS` on POSIX is `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `USER`. `StdioClientTransport` is exported from `./stdio`. `AuthInfo` (server package) is `{ token, clientId, scopes, expiresAt?, resource?, ... }`. |
 | MCP specification | Fetched `modelcontextprotocol.io/specification/versioning.md` and `2026-07-28/{basic/transports/streamable-http, basic/authorization, server/tools}.md` | Current version 2026-07-28. Protocol-level sessions removed; one POST endpoint. "Servers MUST validate the `Origin` header"; a present, invalid one gets a rejection. "Authorization is OPTIONAL"; stdio implementations "SHOULD NOT follow this specification". The tool list "MUST NOT vary per-connection"; deterministic order SHOULD; structured content SHOULD also be returned as text; tool names SHOULD be 1 to 128 characters. |
-| Hono 4.13.23, `@hono/node-server` 2.1.11 | Read `dist` | The default not-found handler returns a fixed text; the default error handler calls `console.error(err)`. `serve(options, listeningListener)`; `getConnInfo` from `./conninfo`. |
+| Hono 4.13.23 | Read `dist` | Hono’s default error handler logs the error. The bundle installs a fixed application handler and uses the Node HTTP listener. |
 | Node 24.21.0 | Local run and `nodejs.org/docs/latest-v24.x/api/{sqlite.json, typescript.md}` | `node:sqlite` "1.2 - Release candidate" since 24.15.0; SQLite 3.53.4; a `STRICT` table rejected a text value in an integer column; upsert with `RETURNING` works; `backup` is exported. TypeScript support "Stability: 2 - Stable", type stripping on by default, refused under `node_modules`. |
 | models.dev | Fetched `https://models.dev/api.json` (6,713,753 bytes) and `LICENSE` | 326 providers, 9,812 listings, 8,689 with `canonical_model_id`, 667 distinct. In the 14 labs: 245 first-party listings; the proposal rules give 191 ids, 182 after the structural rules, with 13 aliases; 21 of the 191 have no digit. Effort values `high`, `max`, `low`, `medium`, `none`, `xhigh`, `minimal`, and `default` once. `status`: absent, `deprecated`, `beta`, `alpha`. Cost keys include `tiers`, `context_over_200k`, `input_audio`, `output_audio`, `reasoning`. `LICENSE`: "MIT License, Copyright (c) 2025 models.dev". |
 | Terminal-Bench | `git ls-remote`; streamed the `codeload` tarball at `39f943ee…`; the 76 files cached by a designer today, whose names equal the tarball's list | 76 submission files, 22 named `-regrade`; `leaderboard.yaml` is a definition, not results; no `NOTICE` at the root; `LICENSE` is Apache 2.0. `SUBMIT.md`: community submissions closed for 4.0; one JSON per unique (agent, agent version, model, reasoning effort); absent `leaderboard` targets `4-0-0`; `release_date` "is used for the leaderboard Date". `leaderboard`: absent 39, `4-1-0` 33, `4-0-0` 4. Agents: `claude-code` 29, `mini-swe-agent` 21, `codex` 12, `antigravity-cli` 7, `muse-code` 4, `grok-build` 2, `copilot-cli` 1. Efforts: `max` 39, `none` 20, `xhigh` 9, `high` 8. All 19 `agent_version` values are dotted digits. `metadata.date` differs from the file-name date in 74 files; file-name dates run 2026-08-26 to 2026-12-01. `accuracy` equals `successes / n_trials * 100` within 0.1 in all 76. No duplicate (version, agent, model, effort). 53 distinct model strings including null; 25 resolve exactly. |
 | Other licences and terms | Fetched each page | SWE-bench site `LICENSE`: "Attribution-NonCommercial 4.0 International". METR: "licensed under CC BY 4.0", "no longer actively updated". Epoch: "free to use, distribute, and reproduce provided the source and authors are credited"; external data "retains its original licensing". Artificial Analysis terms: "personal, noncommercial use"; "no part of the Site may be copied, reproduced, distributed". Aider: 69 runs, 2024-12-21 to 2025-10-03; Apache 2.0. |
 | Link targets | `curl` status | The eight external URLs of 3.4 answer 200. `lmarena.ai/leaderboard` is 301 to `arena.ai/leaderboard`, which is 403. |
 | Harness pages | `curl` | Claude Code docs, `github.com/openai/codex`, `github.com/google-gemini/gemini-cli`, `opencode.ai/docs/models/`, `aider.chat/docs/config/reasoning.html`, `ampcode.com/manual` and `github.com/SWE-agent/mini-swe-agent` load. `cursor.com/docs/cli/overview` answers 308 to `docs.grok.com/build/overview`. Codex config reference: efforts "such as low, medium, high, xhigh, max, or ultra". Claude Code MCP docs: `claude mcp add --transport http ... --header "Authorization: Bearer your-token"`. |
-| GitHub | Docs pages | Device flow: `login/device/code`; "client_secret is not needed for the device flow"; `device_flow_disabled`. "Events triggered by the GITHUB_TOKEN will not create a new workflow run", except `workflow_dispatch` and `repository_dispatch`. A repository setting controls whether `GITHUB_TOKEN` can create pull requests. |
+| GitHub | Docs pages | Device flow uses `login/device/code`, does not need a client secret, and can return `device_flow_disabled`. A workflow token’s PR opens, synchronizations and reopens create approval-required pull-request runs. Its ordinary pushes do not start new workflow runs. A repository setting controls whether the token can create pull requests. |
 | Container base | Docker Hub API | The tag `node:24.21.0-bookworm-slim` exists, last updated 2026-10-06. |
 | The new repository | Read the working tree | `README.md`, `LICENSE`, `.gitignore` (ignores `node_modules/`, `dist/`, `*.sqlite`, `*.sqlite-*`, `.env*`, `coverage/`). |
 
@@ -1908,7 +1953,7 @@ Everything here was checked by the author of this spec today, by a live read-onl
 | 10 | Vendor facts for `antigravity-cli`, `grok-build` and `muse-code` (from `agent_org`, per one design), and what the Cursor documentation redirect means. | 11.5 | A person sets `verified_on` per row. |
 | 11 | pnpm 12.23.0's behaviour with a `catalog:` block and exact pins on this lockfile; pnpm was not run here. | 2.4 | F's done-criteria. |
 | 12 | Whether any licence reading in 11.1, or the attribution in `THIRD_PARTY_NOTICES.md`, would survive legal review. | 11.1 | Owner decision 6. |
-| 13 | Behaviour under load. Nothing was load-tested. Aggregation on read is sized for thousands of reviews per cell, not millions. | 9.7 | The read limit and cache; a later `Store`. |
+| 13 | Behaviour under load. Cold aggregation was measured on a 50,001-review fixture. Performance at larger scales remains unmeasured. | 9.7 | The read limit and cache; a later `Store`. |
 | 14 | That `node:sqlite` leaves release-candidate status without a breaking change. | 7 | The `Store` interface; the image pins Node. |
 
 ---

@@ -1,55 +1,4354 @@
 {
   "schema_version": 1,
-  "catalog_version": "2026-01-01.1",
+  "catalog_version": "2026-12-04.1",
   "sources": [
     {
       "id": "models-dev",
       "url": "https://github.com/anomalyco/models.dev",
       "licence": "MIT",
-      "retrieved_on": "2026-01-01",
-      "revision": "0000000000000000000000000000000000000000",
-      "records_used": 3,
-      "records_skipped": 0
+      "retrieved_on": "2026-12-04",
+      "revision": "d60541b419af42e8315ecebd97293f3ce056d8193f2142a376e0abc1bac5fd51",
+      "records_used": 180,
+      "records_skipped": 66
     },
     {
       "id": "registry",
       "url": "https://github.com/buildbetter-app/word-of-model",
       "licence": "MIT",
-      "retrieved_on": "2026-01-01",
-      "revision": "0000000000000000000000000000000000000000",
-      "records_used": 12,
-      "records_skipped": 0
+      "retrieved_on": "2026-12-04",
+      "revision": "62d81b35a8ddc2735c38653eb85cb2c9d0f75509784e70a4dc810ed69166c299",
+      "records_used": 217,
+      "records_skipped": 1
     },
     {
       "id": "terminal-bench",
       "url": "https://github.com/harbor-framework/terminal-bench",
       "licence": "Apache-2.0",
-      "retrieved_on": "2026-01-01",
-      "revision": "0000000000000000000000000000000000000000",
-      "records_used": 4,
-      "records_skipped": 0
+      "retrieved_on": "2026-12-04",
+      "revision": "b96400ff726b52456e01faff34bede711924d41f",
+      "records_used": 58,
+      "records_skipped": 19
     }
   ],
   "labs": [
     {
-      "id": "alpha"
+      "id": "alibaba"
     },
     {
-      "id": "beta"
+      "id": "anthropic"
+    },
+    {
+      "id": "cohere"
+    },
+    {
+      "id": "deepseek"
+    },
+    {
+      "id": "google"
+    },
+    {
+      "id": "meta"
+    },
+    {
+      "id": "minimax"
+    },
+    {
+      "id": "mistral"
+    },
+    {
+      "id": "moonshotai"
+    },
+    {
+      "id": "openai"
+    },
+    {
+      "id": "reflection"
+    },
+    {
+      "id": "xai"
+    },
+    {
+      "id": "xiaomi"
+    },
+    {
+      "id": "zhipuai"
     }
   ],
   "models": [
     {
-      "id": "alpha/one-1",
-      "lab": "alpha",
+      "id": "alibaba/qwen-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-07-28",
+      "knowledge_cutoff": "2024-04",
+      "context_tokens": 1000000,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.05,
+        "output": 0.4,
+        "cache_read": 0.01,
+        "cache_write": 0.0625
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen-flash-character",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-01-13",
+      "knowledge_cutoff": null,
+      "context_tokens": 32768,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.05,
+        "output": 0.4,
+        "cache_read": 0.01,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen-max",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2024-04-03",
+      "knowledge_cutoff": "2024-04",
+      "context_tokens": 32768,
+      "max_output_tokens": 8192,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.6,
+        "output": 6.4,
+        "cache_read": 0.32,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen-mt-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-11-11",
+      "knowledge_cutoff": null,
+      "context_tokens": 16384,
+      "max_output_tokens": 8192,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.16,
+        "output": 0.49,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen-mt-lite",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-11-19",
+      "knowledge_cutoff": null,
+      "context_tokens": 16384,
+      "max_output_tokens": 8192,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.12,
+        "output": 0.36,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen-mt-plus",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-01",
+      "knowledge_cutoff": "2024-04",
+      "context_tokens": 16384,
+      "max_output_tokens": 8192,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2.46,
+        "output": 7.37,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen-plus",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2024-01-25",
+      "knowledge_cutoff": "2024-04",
+      "context_tokens": 1000000,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.4,
+        "output": 1.2,
+        "cache_read": 0.08,
+        "cache_write": 0.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen-plus-character",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-01-30",
+      "knowledge_cutoff": null,
+      "context_tokens": 131072,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.5,
+        "output": 1.4,
+        "cache_read": 0.1,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen-plus-character-ja",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2024-01",
+      "knowledge_cutoff": "2024-04",
+      "context_tokens": 8192,
+      "max_output_tokens": 512,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.5,
+        "output": 1.4,
+        "cache_read": 0.1,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen-vl-ocr",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2024-10-28",
+      "knowledge_cutoff": "2024-04",
+      "context_tokens": 38192,
+      "max_output_tokens": 8192,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.07,
+        "output": 0.16,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3-coder-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-07-28",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 1.5,
+        "cache_read": 0.06,
+        "cache_write": 0.375
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3-omni-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-09-15",
+      "knowledge_cutoff": "2024-04",
+      "context_tokens": 65536,
+      "max_output_tokens": 16384,
+      "input_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.43,
+        "output": 1.66,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3-vl-30b-a3b",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-04",
+      "knowledge_cutoff": null,
+      "context_tokens": 131072,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.2,
+        "output": 0.8,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3-vl-plus",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-09-23",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.2,
+        "output": 1.6,
+        "cache_read": 0.04,
+        "cache_write": 0.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.5-122b-a10b",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-02-23",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.4,
+        "output": 3.2,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.5-27b",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-02-23",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 2.4,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.5-35b-a3b",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-02-23",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.25,
+        "output": 2,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.5-397b-a17b",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-02-15",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.6,
+        "output": 3.6,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.5-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-02-23",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.4,
+        "cache_read": 0.01,
+        "cache_write": 0.125
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.5-omni-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-03-30",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.4,
+        "output": 2.2,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.5-omni-plus",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-03-30",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.4,
+        "output": 8.3,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.5-plus",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-02-16",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.4,
+        "output": 2.4,
+        "cache_read": null,
+        "cache_write": 0.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.6-27b",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-22",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.6,
+        "output": 3.6,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.6-35b-a3b",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-17",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.375,
+        "output": 2.25,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.6-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-27",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.25,
+        "output": 1.5,
+        "cache_read": 0.025,
+        "cache_write": 0.3125
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.6-plus",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.5,
+        "output": 3,
+        "cache_read": 0.05,
+        "cache_write": 0.625
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.7-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-07-15",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.03,
+        "output": 0.13,
+        "cache_read": 0.006,
+        "cache_write": 0.0375
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.7-max",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-05-21",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2.5,
+        "output": 7.5,
+        "cache_read": 0.5,
+        "cache_write": 3.125
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.7-plus",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-06-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.4,
+        "output": 1.6,
+        "cache_read": 0.08,
+        "cache_write": 0.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.8-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-08-26",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.15,
+        "output": 0.47,
+        "cache_read": 0.016,
+        "cache_write": 0.2
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.8-max",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-08-03",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 6,
+        "cache_read": 0.25,
+        "cache_write": 2.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen3.8-omni-flash",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-17",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.15,
+        "output": 0.47,
+        "cache_read": 0.016,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "alibaba/qwen4-max",
+      "lab": "alibaba",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-16",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.5,
+        "output": 4.5,
+        "cache_read": 0.075,
+        "cache_write": 1.875
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-fable-5",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-06-07",
+      "knowledge_cutoff": "2026-01-31",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 10,
+        "output": 50,
+        "cache_read": 1,
+        "cache_write": 12.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-fable-5-1",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-01",
+      "knowledge_cutoff": "2026-06",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 10,
+        "output": 50,
+        "cache_read": 0.25,
+        "cache_write": 12.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-fable-5-2",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-09",
+      "knowledge_cutoff": "2026-06",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_write": 10
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-haiku-4-5-20251001",
+      "lab": "anthropic",
       "aliases": [
-        "alpha/one-1-20250101"
+        "anthropic/claude-haiku-4-5"
       ],
       "status": "active",
-      "release_date": "2025-01-01",
-      "knowledge_cutoff": "2024-06",
+      "release_date": "2025-10-15",
+      "knowledge_cutoff": "2025-02-28",
       "context_tokens": 200000,
+      "max_output_tokens": 64000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1,
+        "output": 5,
+        "cache_read": 0.1,
+        "cache_write": 1.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-haiku-5-5",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-10-07",
+      "knowledge_cutoff": "2026-06",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.5,
+        "cache_read": 0.01,
+        "cache_write": 0.125
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-opus-4-5-20251101",
+      "lab": "anthropic",
+      "aliases": [
+        "anthropic/claude-opus-4-5"
+      ],
+      "status": "deprecated",
+      "release_date": "2025-11-24",
+      "knowledge_cutoff": "2025-05",
+      "context_tokens": 200000,
+      "max_output_tokens": 64000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write": 6.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-opus-4-6",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-02-04",
+      "knowledge_cutoff": "2025-05-31",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write": 6.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-opus-4-7",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-14",
+      "knowledge_cutoff": "2026-01-31",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write": 6.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-opus-4-8",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-05-28",
+      "knowledge_cutoff": "2026-01",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write": 6.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-opus-5",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-07-24",
+      "knowledge_cutoff": "2026-05",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write": 6.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-opus-5-5",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-22",
+      "knowledge_cutoff": "2026-06",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_write": 5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-sonnet-4-6",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-02-17",
+      "knowledge_cutoff": "2025-08-31",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 3,
+        "output": 15,
+        "cache_read": 0.3,
+        "cache_write": 3.75
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-sonnet-5",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-06-29",
+      "knowledge_cutoff": "2026-01-31",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.2,
+        "cache_write": 2.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "anthropic/claude-sonnet-5-5",
+      "lab": "anthropic",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-28",
+      "knowledge_cutoff": "2026-06",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_write": 2.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/c4ai-aya-expanse-32b",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2024-10-24",
+      "knowledge_cutoff": null,
+      "context_tokens": 128000,
+      "max_output_tokens": 4000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.5,
+        "output": 1.5,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/c4ai-aya-vision-32b",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-03-04",
+      "knowledge_cutoff": null,
+      "context_tokens": 16000,
+      "max_output_tokens": 4000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": null,
+        "output": null,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/command-a-03-2025",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-03-13",
+      "knowledge_cutoff": "2024-06-01",
+      "context_tokens": 256000,
+      "max_output_tokens": 8000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 2.5,
+        "output": 10,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/command-a-plus-05-2026",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-05-20",
+      "knowledge_cutoff": "2025-04-01",
+      "context_tokens": 128000,
+      "max_output_tokens": 64000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0,
+        "output": 0,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/command-a-reasoning-08-2025",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-08-21",
+      "knowledge_cutoff": "2024-06-01",
+      "context_tokens": 256000,
       "max_output_tokens": 32000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 2.5,
+        "output": 10,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/command-a-translate-08-2025",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-08-28",
+      "knowledge_cutoff": "2024-06-01",
+      "context_tokens": 8000,
+      "max_output_tokens": 8000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 2.5,
+        "output": 10,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/command-a-vision-07-2025",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-07-31",
+      "knowledge_cutoff": "2024-06-01",
+      "context_tokens": 128000,
+      "max_output_tokens": 8000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 2.5,
+        "output": 10,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/command-r-08-2024",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2024-08-30",
+      "knowledge_cutoff": "2024-06-01",
+      "context_tokens": 128000,
+      "max_output_tokens": 4000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.15,
+        "output": 0.6,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/command-r-plus-08-2024",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2024-08-30",
+      "knowledge_cutoff": "2024-06-01",
+      "context_tokens": 128000,
+      "max_output_tokens": 4000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 2.5,
+        "output": 10,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/command-r7b-12-2024",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2024-12-13",
+      "knowledge_cutoff": "2024-06-01",
+      "context_tokens": 128000,
+      "max_output_tokens": 4000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.0375,
+        "output": 0.15,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/command-r7b-arabic-02-2025",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-02-27",
+      "knowledge_cutoff": "2024-06-01",
+      "context_tokens": 128000,
+      "max_output_tokens": 4000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.0375,
+        "output": 0.15,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/north-mini-code-1-0",
+      "lab": "cohere",
+      "aliases": [
+        "cohere/north-mini-code-1.0"
+      ],
+      "status": "active",
+      "release_date": "2026-06-09",
+      "knowledge_cutoff": "2025-09-23",
+      "context_tokens": 256000,
+      "max_output_tokens": 64000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0,
+        "output": 0,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/north-small-translate-1-0",
+      "lab": "cohere",
+      "aliases": [
+        "cohere/north-small-translate-09-2026",
+        "cohere/north-small-translate-1.0"
+      ],
+      "status": "active",
+      "release_date": "2026-09-09",
+      "knowledge_cutoff": null,
+      "context_tokens": 32768,
+      "max_output_tokens": 16000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": false,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0,
+        "output": 0,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/tiny-aya-earth",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-02-17",
+      "knowledge_cutoff": null,
+      "context_tokens": 8000,
+      "max_output_tokens": 8000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": null,
+        "output": null,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/tiny-aya-fire",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-02-17",
+      "knowledge_cutoff": null,
+      "context_tokens": 8000,
+      "max_output_tokens": 8000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": null,
+        "output": null,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/tiny-aya-global",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-02-17",
+      "knowledge_cutoff": null,
+      "context_tokens": 8000,
+      "max_output_tokens": 8000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": null,
+        "output": null,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "cohere/tiny-aya-water",
+      "lab": "cohere",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-02-17",
+      "knowledge_cutoff": null,
+      "context_tokens": 8000,
+      "max_output_tokens": 8000,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": null,
+        "output": null,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "deepseek/deepseek-v4-pro-0813",
+      "lab": "deepseek",
+      "aliases": [
+        "deepseek/deepseek-v4-pro"
+      ],
+      "status": "active",
+      "release_date": "2026-08-13",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 393216,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.66,
+        "output": 1.98,
+        "cache_read": 0.022,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1017",
+      "lab": "deepseek",
+      "aliases": [
+        "deepseek/deepseek-flash",
+        "deepseek/deepseek-v4-flash"
+      ],
+      "status": "active",
+      "release_date": "2026-10-17",
+      "knowledge_cutoff": "2025-05",
+      "context_tokens": 1048576,
+      "max_output_tokens": 393216,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.15,
+        "output": 0.6,
+        "cache_read": 0.003,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/deep-research-preview-04-2026",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-21",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 12,
+        "cache_read": 0.2,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-2.5-flash",
+      "lab": "google",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-06-17",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 2.5,
+        "cache_read": 0.03,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-2.5-flash-lite",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-07-22",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.4,
+        "cache_read": 0.01,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-2.5-pro",
+      "lab": "google",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-06-17",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.75,
+        "output": 3.75,
+        "cache_read": 0.075,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-3-flash-preview",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-12-17",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.5,
+        "output": 3,
+        "cache_read": 0.05,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-3.1-flash-lite",
+      "lab": "google",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-05-07",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.25,
+        "output": 1.5,
+        "cache_read": 0.025,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-3.1-pro-preview",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-02-19",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 12,
+        "cache_read": 0.2,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-3.5-flash",
+      "lab": "google",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-05-19",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.5,
+        "output": 9,
+        "cache_read": 0.15,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-3.5-flash-lite",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-07-21",
+      "knowledge_cutoff": "2026-03",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 2.5,
+        "cache_read": 0.03,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-3.6-flash",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-07-21",
+      "knowledge_cutoff": "2026-03",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.75,
+        "output": 3.75,
+        "cache_read": 0.075,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-3.7-flash",
+      "lab": "google",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-08-13",
+      "knowledge_cutoff": "2026-03",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.75,
+        "output": 3.75,
+        "cache_read": 0.075,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-3.8-flash",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.75,
+        "output": 3.75,
+        "cache_read": 0.075,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-4-argon",
+      "lab": "google",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-10-13",
+      "knowledge_cutoff": "2026-03",
+      "context_tokens": 1048576,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-4-carbon",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-10",
+      "knowledge_cutoff": "2026-03",
+      "context_tokens": 1048576,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-4-hydrogen",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-12",
+      "knowledge_cutoff": "2026-03",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.075,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemini-4-neon",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-18",
+      "knowledge_cutoff": "2026-03",
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 3,
+        "output": 15,
+        "cache_read": 0.15,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemma-4-26b-a4b-it",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0,
+        "output": 0,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "google/gemma-4-31b-it",
+      "lab": "google",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0,
+        "output": 0,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "meta/muse-ember-1.0",
+      "lab": "meta",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-09",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 524288,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.5,
+        "cache_read": 0.004,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "meta/muse-spark-1.1",
+      "lab": "meta",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-08",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.25,
+        "output": 4.25,
+        "cache_read": 0.15,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "meta/muse-spark-1.2",
+      "lab": "meta",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-08-05",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.25,
+        "output": 4.25,
+        "cache_read": 0.15,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "meta/muse-spark-1.2-contributor",
+      "lab": "meta",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-08-05",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.2,
+        "cache_read": 0.002,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "meta/muse-spark-1.3",
+      "lab": "meta",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.25,
+        "output": 4.25,
+        "cache_read": 0.15,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "meta/muse-spark-1.3-contributor",
+      "lab": "meta",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.2,
+        "cache_read": 0.002,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "meta/muse-wonder-1.0",
+      "lab": "meta",
+      "aliases": [],
+      "status": "beta",
+      "release_date": "2026-10-12",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "minimax/minimax-m2",
+      "lab": "minimax",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-10-27",
+      "knowledge_cutoff": null,
+      "context_tokens": 204800,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 1.2,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "minimax/minimax-m2.1",
+      "lab": "minimax",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-12-23",
+      "knowledge_cutoff": null,
+      "context_tokens": 204800,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 1.2,
+        "cache_read": 0.03,
+        "cache_write": 0.375
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "minimax/minimax-m2.5",
+      "lab": "minimax",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-02-12",
+      "knowledge_cutoff": null,
+      "context_tokens": 204800,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 1.2,
+        "cache_read": 0.03,
+        "cache_write": 0.375
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "minimax/minimax-m2.5-highspeed",
+      "lab": "minimax",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-02-13",
+      "knowledge_cutoff": null,
+      "context_tokens": 204800,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.6,
+        "output": 2.4,
+        "cache_read": 0.03,
+        "cache_write": 0.375
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "minimax/minimax-m2.7",
+      "lab": "minimax",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-03-18",
+      "knowledge_cutoff": null,
+      "context_tokens": 204800,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 1.2,
+        "cache_read": 0.06,
+        "cache_write": 0.375
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "minimax/minimax-m2.7-highspeed",
+      "lab": "minimax",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-03-18",
+      "knowledge_cutoff": null,
+      "context_tokens": 204800,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.6,
+        "output": 2.4,
+        "cache_read": 0.06,
+        "cache_write": 0.375
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "minimax/minimax-m3",
+      "lab": "minimax",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-06-01",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 524288,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 1.2,
+        "cache_read": 0.06,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "minimax/minimax-m3.1-flash",
+      "lab": "minimax",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-10-19",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 524288,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.15,
+        "output": 0.6,
+        "cache_read": 0.015,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "minimax/minimax-m4",
+      "lab": "minimax",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-12-03",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.8,
+        "output": 3.1,
+        "cache_read": 0.05,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "mistral/codestral-2508",
+      "lab": "mistral",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-07-30",
+      "knowledge_cutoff": null,
+      "context_tokens": 256000,
+      "max_output_tokens": 8192,
+      "input_modalities": [
+        "text",
+        "pdf"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.3,
+        "output": 0.9,
+        "cache_read": 0.03,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "mistral/ministral-3-14b-instruct-2512",
+      "lab": "mistral",
+      "aliases": [
+        "mistral/ministral-14b-2512"
+      ],
+      "status": "active",
+      "release_date": "2025-12-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.2,
+        "output": 0.2,
+        "cache_read": 0.02,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "mistral/ministral-3-3b-instruct-2512",
+      "lab": "mistral",
+      "aliases": [
+        "mistral/ministral-3b-2512"
+      ],
+      "status": "active",
+      "release_date": "2025-12-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 131072,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.1,
+        "cache_read": 0.01,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "mistral/ministral-3-8b-instruct-2512",
+      "lab": "mistral",
+      "aliases": [
+        "mistral/ministral-8b-2512"
+      ],
+      "status": "active",
+      "release_date": "2025-12-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.15,
+        "output": 0.15,
+        "cache_read": 0.015,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "mistral/mistral-large-2512",
+      "lab": "mistral",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-12-02",
+      "knowledge_cutoff": "2023-10",
+      "context_tokens": 262144,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.5,
+        "output": 1.5,
+        "cache_read": 0.05,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "mistral/mistral-large-4",
+      "lab": "mistral",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-10-05",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.7,
+        "output": 2.1,
+        "cache_read": 0.07,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "mistral/mistral-medium-2604",
+      "lab": "mistral",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-04-28",
+      "knowledge_cutoff": null,
+      "context_tokens": 262144,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.15,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "mistral/mistral-small-2603",
+      "lab": "mistral",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-03-16",
+      "knowledge_cutoff": "2025-06",
+      "context_tokens": 262144,
+      "max_output_tokens": 256000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.15,
+        "output": 0.6,
+        "cache_read": 0.015,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "mistral/voxtral-small-2507",
+      "lab": "mistral",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-07-15",
+      "knowledge_cutoff": null,
+      "context_tokens": 32768,
+      "max_output_tokens": 32000,
+      "input_modalities": [
+        "text",
+        "pdf",
+        "audio"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.3,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "moonshotai/kimi-k2.6",
+      "lab": "moonshotai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-04-20",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 262144,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.95,
+        "output": 4,
+        "cache_read": 0.16,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "moonshotai/kimi-k2.7-code",
+      "lab": "moonshotai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-06-12",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 262144,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.95,
+        "output": 4,
+        "cache_read": 0.19,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "moonshotai/kimi-k2.7-code-highspeed",
+      "lab": "moonshotai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-06-12",
+      "knowledge_cutoff": "2025-01",
+      "context_tokens": 262144,
+      "max_output_tokens": 262144,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 1.9,
+        "output": 8,
+        "cache_read": 0.38,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "moonshotai/kimi-k3",
+      "lab": "moonshotai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-07-16",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 1048576,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 3,
+        "output": 15,
+        "cache_read": 0.3,
+        "cache_write": 3
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "moonshotai/kimi-k3.1-pro",
+      "lab": "moonshotai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-10-23",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 1048576,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.2,
+        "cache_write": 2
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "moonshotai/kimi-k3.1-pro-highspeed",
+      "lab": "moonshotai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-10-23",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 1048576,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_write": 4
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-4.1",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-04-14",
+      "knowledge_cutoff": "2024-04",
+      "context_tokens": 1047576,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 8,
+        "cache_read": 0.5,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-4.1-mini",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-04-14",
+      "knowledge_cutoff": "2024-04",
+      "context_tokens": 1047576,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.4,
+        "output": 1.6,
+        "cache_read": 0.1,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-4o-2024-08-06",
+      "lab": "openai",
+      "aliases": [
+        "openai/gpt-4o"
+      ],
+      "status": "deprecated",
+      "release_date": "2024-08-06",
+      "knowledge_cutoff": "2023-09",
+      "context_tokens": 128000,
+      "max_output_tokens": 16384,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2.5,
+        "output": 10,
+        "cache_read": 1.25,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-4o-2024-11-20",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2024-11-20",
+      "knowledge_cutoff": "2023-09",
+      "context_tokens": 128000,
+      "max_output_tokens": 16384,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2.5,
+        "output": 10,
+        "cache_read": 1.25,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-4o-mini",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2024-07-18",
+      "knowledge_cutoff": "2023-09",
+      "context_tokens": 128000,
+      "max_output_tokens": 16384,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.15,
+        "output": 0.6,
+        "cache_read": 0.075,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-08-07",
+      "knowledge_cutoff": "2024-09-30",
+      "context_tokens": 400000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.25,
+        "output": 10,
+        "cache_read": 0.125,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5-mini",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-08-07",
+      "knowledge_cutoff": "2024-05-30",
+      "context_tokens": 400000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.25,
+        "output": 2,
+        "cache_read": 0.025,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5-nano",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-08-07",
+      "knowledge_cutoff": "2024-05-30",
+      "context_tokens": 400000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.05,
+        "output": 0.4,
+        "cache_read": 0.005,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5-pro",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-10-06",
+      "knowledge_cutoff": "2024-09-30",
+      "context_tokens": 400000,
+      "max_output_tokens": 272000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 15,
+        "output": 120,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.1",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-11-13",
+      "knowledge_cutoff": "2024-09-30",
+      "context_tokens": 400000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.25,
+        "output": 10,
+        "cache_read": 0.125,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.2",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-12-11",
+      "knowledge_cutoff": "2025-08-31",
+      "context_tokens": 400000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.75,
+        "output": 14,
+        "cache_read": 0.175,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.2-pro",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-12-11",
+      "knowledge_cutoff": "2025-08-31",
+      "context_tokens": 400000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 21,
+        "output": 168,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.3-codex",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-02-05",
+      "knowledge_cutoff": "2025-08-31",
+      "context_tokens": 400000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.75,
+        "output": 14,
+        "cache_read": 0.175,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.4",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-03-05",
+      "knowledge_cutoff": "2025-08-31",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2.5,
+        "output": 15,
+        "cache_read": 0.25,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.4-mini",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-03-17",
+      "knowledge_cutoff": "2025-08-31",
+      "context_tokens": 400000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.75,
+        "output": 4.5,
+        "cache_read": 0.075,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.4-nano",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2026-03-17",
+      "knowledge_cutoff": "2025-08-31",
+      "context_tokens": 400000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.2,
+        "output": 1.25,
+        "cache_read": 0.02,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.4-pro",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-03-05",
+      "knowledge_cutoff": "2025-08-31",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 30,
+        "output": 180,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.5",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-23",
+      "knowledge_cutoff": "2025-12-01",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 5,
+        "output": 30,
+        "cache_read": 0.5,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.5-pro",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-23",
+      "knowledge_cutoff": "2025-12-01",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 30,
+        "output": 180,
+        "cache_read": null,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.6-luna",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-07-09",
+      "knowledge_cutoff": "2026-02-16",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.2,
+        "output": 1.2,
+        "cache_read": 0.02,
+        "cache_write": 0.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.6-sol",
+      "lab": "openai",
+      "aliases": [
+        "openai/gpt-5.6"
+      ],
+      "status": "active",
+      "release_date": "2026-07-09",
+      "knowledge_cutoff": "2026-02-16",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 5,
+        "output": 30,
+        "cache_read": 0.5,
+        "cache_write": 6.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-5.6-terra",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-07-09",
+      "knowledge_cutoff": "2026-02-16",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 12,
+        "cache_read": 0.2,
+        "cache_write": 2.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6-astra",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-04",
+      "knowledge_cutoff": "2026-04-30",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 10,
+        "output": 50,
+        "cache_read": 1,
+        "cache_write": 12.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6-astra-healthcare",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-24",
+      "knowledge_cutoff": "2026-04-30",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 10,
+        "output": 50,
+        "cache_read": 1,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6-luna",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-22",
+      "knowledge_cutoff": "2026-05-18",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.5,
+        "cache_read": 0.01,
+        "cache_write": 0.125
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6-sol",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-22",
+      "knowledge_cutoff": "2026-04-20",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.2,
+        "cache_write": 2.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6.1-sol",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-29",
+      "knowledge_cutoff": "2026-04-30",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_write": 2.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6.1-sol-healthcare",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-24",
+      "knowledge_cutoff": "2026-04-30",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6.1-terra",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-10-26",
+      "knowledge_cutoff": "2026-06-01",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1,
+        "output": 5,
+        "cache_read": 0.05,
+        "cache_write": 1.25
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6.2-astra",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-17",
+      "knowledge_cutoff": "2026-05-18",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.4,
+        "cache_write": 10
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6.2-astra-healthcare",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-24",
+      "knowledge_cutoff": "2026-05-18",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.4,
+        "cache_write": 10
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6.2-sol",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-17",
+      "knowledge_cutoff": "2026-06-01",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_write": 2.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/gpt-6.2-sol-healthcare",
+      "lab": "openai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-24",
+      "knowledge_cutoff": "2026-06-01",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_write": 2.5
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/o3",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-04-16",
+      "knowledge_cutoff": "2024-05",
+      "context_tokens": 200000,
+      "max_output_tokens": 100000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 8,
+        "cache_read": 0.5,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "openai/o3-pro",
+      "lab": "openai",
+      "aliases": [],
+      "status": "deprecated",
+      "release_date": "2025-06-10",
+      "knowledge_cutoff": "2024-05",
+      "context_tokens": 200000,
+      "max_output_tokens": 100000,
       "input_modalities": [
         "text",
         "image"
@@ -63,22 +4362,104 @@
       "tool_call": true,
       "open_weights": false,
       "usd_per_mtok": {
-        "input": 3,
-        "output": 15,
-        "cache_read": 0.3,
-        "cache_write": 3.75
+        "input": 20,
+        "output": 80,
+        "cache_read": null,
+        "cache_write": null
       },
       "source": "models-dev"
     },
     {
-      "id": "alpha/one-2",
-      "lab": "alpha",
+      "id": "reflection/beam-1.0-501b-a23b",
+      "lab": "reflection",
       "aliases": [],
-      "status": "beta",
-      "release_date": "2025-06",
-      "knowledge_cutoff": "2025",
-      "context_tokens": 400000,
-      "max_output_tokens": 64000,
+      "status": "active",
+      "release_date": "2026-10-05",
+      "knowledge_cutoff": "2026-06-30",
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "xai/grok-4.20-0309-non-reasoning",
+      "lab": "xai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-03-09",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 30000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": false,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.25,
+        "output": 2.5,
+        "cache_read": 0.2,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "xai/grok-4.20-0309-reasoning",
+      "lab": "xai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-03-09",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 30000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.25,
+        "output": 2.5,
+        "cache_read": 0.2,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "xai/grok-4.20-multi-agent-0309",
+      "lab": "xai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-03-09",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 30000,
       "input_modalities": [
         "text",
         "image",
@@ -86,51 +4467,774 @@
       ],
       "reasoning": true,
       "efforts": [
+        "low",
         "medium",
-        "high"
+        "high",
+        "xhigh"
       ],
-      "tool_call": true,
+      "tool_call": false,
       "open_weights": false,
       "usd_per_mtok": {
-        "input": 5,
-        "output": 25,
-        "cache_read": null,
+        "input": 1.25,
+        "output": 2.5,
+        "cache_read": 0.2,
         "cache_write": null
       },
       "source": "models-dev"
     },
     {
-      "id": "beta/two-1",
-      "lab": "beta",
+      "id": "xai/grok-4.3",
+      "lab": "xai",
       "aliases": [],
-      "status": "deprecated",
-      "release_date": "2024-03-15",
+      "status": "active",
+      "release_date": "2026-04-17",
       "knowledge_cutoff": null,
-      "context_tokens": 128000,
-      "max_output_tokens": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 30000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.25,
+        "output": 2.5,
+        "cache_read": 0.2,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "xai/grok-4.5",
+      "lab": "xai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-07-08",
+      "knowledge_cutoff": null,
+      "context_tokens": 500000,
+      "max_output_tokens": 500000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 6,
+        "cache_read": 0.3,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "xai/grok-4.6",
+      "lab": "xai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-08-12",
+      "knowledge_cutoff": "2026-02-01",
+      "context_tokens": 500000,
+      "max_output_tokens": 500000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 6,
+        "cache_read": 0.5,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "xai/grok-4.7",
+      "lab": "xai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-21",
+      "knowledge_cutoff": "2026-05",
+      "context_tokens": 500000,
+      "max_output_tokens": 500000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 2,
+        "output": 6,
+        "cache_read": 0.5,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-flash",
+      "lab": "xiaomi",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-22",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.14,
+        "output": 0.28,
+        "cache_read": 0.0028,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-pro",
+      "lab": "xiaomi",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-22",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.435,
+        "output": 0.87,
+        "cache_read": 0.0036,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "lab": "xiaomi",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-22",
+      "knowledge_cutoff": null,
+      "context_tokens": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 4.35,
+        "output": 8.7,
+        "cache_read": 0.036,
+        "cache_write": null
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.5",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-07-28",
+      "knowledge_cutoff": "2025-04",
+      "context_tokens": 131072,
+      "max_output_tokens": 98304,
       "input_modalities": [
         "text"
       ],
-      "reasoning": false,
+      "reasoning": true,
       "efforts": [],
-      "tool_call": false,
+      "tool_call": true,
       "open_weights": true,
       "usd_per_mtok": {
-        "input": null,
-        "output": null,
-        "cache_read": null,
-        "cache_write": null
+        "input": 0.6,
+        "output": 2.2,
+        "cache_read": 0.11,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.5-air",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-07-28",
+      "knowledge_cutoff": "2025-04",
+      "context_tokens": 131072,
+      "max_output_tokens": 98304,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.11952,
+        "output": 0.89637,
+        "cache_read": 0.0239,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.5-flash",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-07-28",
+      "knowledge_cutoff": "2025-04",
+      "context_tokens": 131072,
+      "max_output_tokens": 98304,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.5v",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-08-11",
+      "knowledge_cutoff": "2025-04",
+      "context_tokens": 64000,
+      "max_output_tokens": 16384,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.29879,
+        "output": 0.89637,
+        "cache_read": 0.05976,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.6",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-09-30",
+      "knowledge_cutoff": "2025-04",
+      "context_tokens": 202752,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.6,
+        "output": 2.2,
+        "cache_read": 0.11,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.6v",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-12-08",
+      "knowledge_cutoff": "2025-04",
+      "context_tokens": 131072,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.1494,
+        "output": 0.44819,
+        "cache_read": 0.02988,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.6v-flash",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-12-08",
+      "knowledge_cutoff": null,
+      "context_tokens": 131072,
+      "max_output_tokens": 32768,
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.7",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2025-12-22",
+      "knowledge_cutoff": "2025-04",
+      "context_tokens": 202752,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.44819,
+        "output": 2.09153,
+        "cache_read": 0.08964,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.7-flash",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-01-19",
+      "knowledge_cutoff": "2025-04",
+      "context_tokens": 202752,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-4.7-flashx",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-01-19",
+      "knowledge_cutoff": "2025-04",
+      "context_tokens": 202752,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.0747,
+        "output": 0.44819,
+        "cache_read": 0.01494,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-5",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-02-12",
+      "knowledge_cutoff": null,
+      "context_tokens": 202752,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.59758,
+        "output": 2.68911,
+        "cache_read": 0.1494,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-5.1",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-07",
+      "knowledge_cutoff": null,
+      "context_tokens": 202752,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.89637,
+        "output": 3.58548,
+        "cache_read": 0.19421,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-5.2",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-06-13",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 1.19516,
+        "output": 4.18306,
+        "cache_read": 0.29879,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-5.3",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-08-14",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 1.19516,
+        "output": 4.18306,
+        "cache_read": 0.29879,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-5.3-flash",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-08-26",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.11952,
+        "output": 0.41831,
+        "cache_read": 0.03436,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-5.3-flashx",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-09-18",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": true,
+      "usd_per_mtok": {
+        "input": 0.29879,
+        "output": 1.04577,
+        "cache_read": 0.08516,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-5.3-flashx-legal",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-02",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.29943,
+        "output": 1.04801,
+        "cache_read": 0.08534,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-5.4",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-11-23",
+      "knowledge_cutoff": null,
+      "context_tokens": 1000000,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [
+        "low",
+        "high",
+        "max"
+      ],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 1.19516,
+        "output": 4.18306,
+        "cache_read": 0.29879,
+        "cache_write": 0
+      },
+      "source": "models-dev"
+    },
+    {
+      "id": "zhipuai/glm-5v-turbo",
+      "lab": "zhipuai",
+      "aliases": [],
+      "status": "active",
+      "release_date": "2026-04-01",
+      "knowledge_cutoff": null,
+      "context_tokens": 202752,
+      "max_output_tokens": 131072,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf",
+        "video"
+      ],
+      "reasoning": true,
+      "efforts": [],
+      "tool_call": true,
+      "open_weights": false,
+      "usd_per_mtok": {
+        "input": 0.74698,
+        "output": 3.28669,
+        "cache_read": 0.17927,
+        "cache_write": 0
       },
       "source": "models-dev"
     }
   ],
-  "redirects": [
-    {
-      "from": "beta/two-0",
-      "to": "beta/two-1"
-    }
-  ],
+  "redirects": [],
   "harnesses": [
+    {
+      "id": "aider",
+      "aliases": [],
+      "vendor": null,
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "amp",
+      "aliases": [],
+      "vendor": null,
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "antigravity-cli",
+      "aliases": [],
+      "vendor": "google",
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "claude-code",
+      "aliases": [],
+      "vendor": "anthropic",
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "codex-cli",
+      "aliases": [
+        "codex"
+      ],
+      "vendor": "openai",
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "copilot-cli",
+      "aliases": [],
+      "vendor": null,
+      "kind": "cli",
+      "source": "registry"
+    },
     {
       "id": "direct-api",
       "aliases": [],
@@ -139,16 +5243,56 @@
       "source": "registry"
     },
     {
-      "id": "h-one",
-      "aliases": [
-        "hone"
-      ],
-      "vendor": "alpha",
+      "id": "factory-droid",
+      "aliases": [],
+      "vendor": null,
       "kind": "cli",
       "source": "registry"
     },
     {
-      "id": "h-two",
+      "id": "gemini-cli",
+      "aliases": [],
+      "vendor": "google",
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "goose",
+      "aliases": [],
+      "vendor": null,
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "grok-build",
+      "aliases": [],
+      "vendor": "xai",
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "kimi-code",
+      "aliases": [],
+      "vendor": "moonshotai",
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "mini-swe-agent",
+      "aliases": [],
+      "vendor": null,
+      "kind": "benchmark_scaffold",
+      "source": "registry"
+    },
+    {
+      "id": "muse-code",
+      "aliases": [],
+      "vendor": "meta",
+      "kind": "cli",
+      "source": "registry"
+    },
+    {
+      "id": "opencode",
       "aliases": [],
       "vendor": null,
       "kind": "cli",
@@ -160,114 +5304,1306 @@
       "vendor": null,
       "kind": "pseudo",
       "source": "registry"
+    },
+    {
+      "id": "qwen-code",
+      "aliases": [],
+      "vendor": "alibaba",
+      "kind": "cli",
+      "source": "registry"
     }
   ],
   "benchmarks": [
     {
-      "id": "bench-a",
+      "id": "aider-polyglot",
       "metric": "accuracy_pct",
       "higher_is_better": true,
-      "url": "https://www.tbench.ai/",
-      "availability": "included",
-      "link_out_reason": null,
-      "source": "terminal-bench"
+      "url": "https://aider.chat/docs/leaderboards/",
+      "availability": "link_out",
+      "link_out_reason": "source_stale",
+      "source": null
     },
     {
-      "id": "bench-b",
+      "id": "artificial-analysis",
+      "metric": "accuracy_pct",
+      "higher_is_better": true,
+      "url": "https://artificialanalysis.ai/",
+      "availability": "link_out",
+      "link_out_reason": "terms_forbid_redistribution",
+      "source": null
+    },
+    {
+      "id": "epoch-benchmarks",
+      "metric": "accuracy_pct",
+      "higher_is_better": true,
+      "url": "https://epoch.ai/benchmarks",
+      "availability": "link_out",
+      "link_out_reason": "not_ingested_in_v0",
+      "source": null
+    },
+    {
+      "id": "metr-time-horizons",
+      "metric": "accuracy_pct",
+      "higher_is_better": true,
+      "url": "https://metr.org/time-horizons/",
+      "availability": "link_out",
+      "link_out_reason": "not_ingested_in_v0",
+      "source": null
+    },
+    {
+      "id": "swe-bench",
       "metric": "accuracy_pct",
       "higher_is_better": true,
       "url": "https://www.swebench.com/",
       "availability": "link_out",
       "link_out_reason": "licence_non_commercial",
       "source": null
+    },
+    {
+      "id": "terminal-bench",
+      "metric": "accuracy_pct",
+      "higher_is_better": true,
+      "url": "https://www.tbench.ai/",
+      "availability": "included",
+      "link_out_reason": null,
+      "source": "terminal-bench"
     }
   ],
   "results": [
     {
-      "benchmark": "bench-a",
-      "benchmark_version": "0.9.0",
-      "model": "alpha/one-1",
-      "harness": "h-one",
-      "harness_version": "1.0.0",
-      "effort": "high",
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "anthropic/claude-fable-5",
+      "harness": "claude-code",
+      "harness_version": "2.1.231",
+      "effort": "max",
       "metric": "accuracy_pct",
-      "score": 55,
-      "ci95_half_width": 2.5,
-      "trials": 5,
-      "result_date": "2026-01-01",
+      "score": 44.55,
+      "ci95_half_width": 3.85,
+      "trials": 330,
+      "result_date": "2026-08-26",
       "source": "terminal-bench"
     },
     {
-      "benchmark": "bench-a",
-      "benchmark_version": "1.0.0",
-      "model": "alpha/one-1",
-      "harness": "h-one",
-      "harness_version": "1.2.3",
-      "effort": "high",
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "anthropic/claude-fable-5-1",
+      "harness": "claude-code",
+      "harness_version": "2.1.257",
+      "effort": "max",
       "metric": "accuracy_pct",
-      "score": 60,
-      "ci95_half_width": 2.25,
-      "trials": 5,
-      "result_date": "2026-01-01",
+      "score": 57.88,
+      "ci95_half_width": 3.76,
+      "trials": 330,
+      "result_date": "2026-09-02",
       "source": "terminal-bench"
     },
     {
-      "benchmark": "bench-a",
-      "benchmark_version": "1.0.0",
-      "model": "alpha/one-2",
-      "harness": "h-one",
-      "harness_version": "1.2.3",
-      "effort": "high",
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "anthropic/claude-haiku-5-5",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
       "metric": "accuracy_pct",
-      "score": 70,
-      "ci95_half_width": 2,
-      "trials": 5,
-      "result_date": "2026-01-01",
+      "score": 40,
+      "ci95_half_width": 3.69,
+      "trials": 330,
+      "result_date": "2026-11-06",
       "source": "terminal-bench"
     },
     {
-      "benchmark": "bench-a",
-      "benchmark_version": "1.0.0",
-      "model": "beta/two-1",
-      "harness": "h-two",
-      "harness_version": null,
-      "effort": null,
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "anthropic/claude-opus-4-8",
+      "harness": "claude-code",
+      "harness_version": "2.1.231",
+      "effort": "max",
       "metric": "accuracy_pct",
-      "score": 50,
-      "ci95_half_width": null,
-      "trials": null,
-      "result_date": "2026-01-01",
+      "score": 23.64,
+      "ci95_half_width": 3.56,
+      "trials": 330,
+      "result_date": "2026-08-26",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "anthropic/claude-opus-5",
+      "harness": "claude-code",
+      "harness_version": "2.1.231",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 51.82,
+      "ci95_half_width": 3.39,
+      "trials": 330,
+      "result_date": "2026-08-26",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "anthropic/claude-opus-5-5",
+      "harness": "claude-code",
+      "harness_version": "2.1.284",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 64.85,
+      "ci95_half_width": 3.11,
+      "trials": 330,
+      "result_date": "2026-09-30",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "anthropic/claude-sonnet-5",
+      "harness": "claude-code",
+      "harness_version": "2.1.231",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 12.42,
+      "ci95_half_width": 3.06,
+      "trials": 330,
+      "result_date": "2026-08-26",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "anthropic/claude-sonnet-5-5",
+      "harness": "claude-code",
+      "harness_version": "2.1.284",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 61.82,
+      "ci95_half_width": 2.94,
+      "trials": 330,
+      "result_date": "2026-09-30",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "deepseek/deepseek-v4-pro-0813",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 6.67,
+      "ci95_half_width": 2.52,
+      "trials": 330,
+      "result_date": "2026-11-10",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "google/gemini-3.1-pro-preview",
+      "harness": "antigravity-cli",
+      "harness_version": "1.5.2",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 2.73,
+      "ci95_half_width": 1.68,
+      "trials": 330,
+      "result_date": "2026-11-14",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "google/gemini-3.7-flash",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 11.21,
+      "ci95_half_width": 2.45,
+      "trials": 330,
+      "result_date": "2026-09-02",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "google/gemini-3.8-flash",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 19.09,
+      "ci95_half_width": 3.36,
+      "trials": 330,
+      "result_date": "2026-09-01",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "google/gemini-4-argon",
+      "harness": "antigravity-cli",
+      "harness_version": "1.5.2",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 54.85,
+      "ci95_half_width": 2.97,
+      "trials": 330,
+      "result_date": "2026-11-13",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "meta/muse-spark-1.3",
+      "harness": "muse-code",
+      "harness_version": "1.4.1",
+      "effort": "xhigh",
+      "metric": "accuracy_pct",
+      "score": 14.55,
+      "ci95_half_width": 2.94,
+      "trials": 330,
+      "result_date": "2026-09-30",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "meta/muse-wonder-1.0",
+      "harness": "muse-code",
+      "harness_version": "1.4.14",
+      "effort": "xhigh",
+      "metric": "accuracy_pct",
+      "score": 46.97,
+      "ci95_half_width": 3.78,
+      "trials": 330,
+      "result_date": "2026-11-05",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "minimax/minimax-m3",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 7.27,
+      "ci95_half_width": 2.69,
+      "trials": 330,
+      "result_date": "2026-11-10",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "mistral/mistral-large-4",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 27.88,
+      "ci95_half_width": 3.92,
+      "trials": 330,
+      "result_date": "2026-11-04",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "moonshotai/kimi-k3",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 22.42,
+      "ci95_half_width": 3.8,
+      "trials": 330,
+      "result_date": "2026-11-10",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "moonshotai/kimi-k3.1-pro",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 60.91,
+      "ci95_half_width": 4.11,
+      "trials": 330,
+      "result_date": "2026-10-30",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "openai/gpt-5.4-mini",
+      "harness": "codex-cli",
+      "harness_version": "0.164.0",
+      "effort": "xhigh",
+      "metric": "accuracy_pct",
+      "score": 1.82,
+      "ci95_half_width": 1.26,
+      "trials": 330,
+      "result_date": "2026-11-06",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "openai/gpt-5.6-luna",
+      "harness": "codex-cli",
+      "harness_version": "0.149.1",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 17.27,
+      "ci95_half_width": 2.85,
+      "trials": 330,
+      "result_date": "2026-08-26",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "openai/gpt-5.6-sol",
+      "harness": "codex-cli",
+      "harness_version": "0.149.1",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 37.27,
+      "ci95_half_width": 3.78,
+      "trials": 330,
+      "result_date": "2026-08-26",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "openai/gpt-5.6-terra",
+      "harness": "codex-cli",
+      "harness_version": "0.149.1",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 21.52,
+      "ci95_half_width": 3.25,
+      "trials": 330,
+      "result_date": "2026-08-26",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "openai/gpt-6-luna",
+      "harness": "codex-cli",
+      "harness_version": "0.159.0",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 16.36,
+      "ci95_half_width": 2.72,
+      "trials": 330,
+      "result_date": "2026-09-30",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "openai/gpt-6-sol",
+      "harness": "codex-cli",
+      "harness_version": "0.159.0",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 49.39,
+      "ci95_half_width": 3.23,
+      "trials": 330,
+      "result_date": "2026-09-30",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "openai/gpt-6.1-sol",
+      "harness": "codex-cli",
+      "harness_version": "0.159.0",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 58.18,
+      "ci95_half_width": 3.11,
+      "trials": 330,
+      "result_date": "2026-09-30",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "openai/gpt-6.1-terra",
+      "harness": "codex-cli",
+      "harness_version": "0.164.0",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 51.82,
+      "ci95_half_width": 2.82,
+      "trials": 330,
+      "result_date": "2026-10-28",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "reflection/beam-1.0-501b-a23b",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 6.36,
+      "ci95_half_width": 1.68,
+      "trials": 330,
+      "result_date": "2026-11-09",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "xai/grok-4.5",
+      "harness": "grok-build",
+      "harness_version": "1.0.5",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 12.42,
+      "ci95_half_width": 2.62,
+      "trials": 330,
+      "result_date": "2026-08-26",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "xai/grok-4.6",
+      "harness": "grok-build",
+      "harness_version": "1.0.5",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 20.3,
+      "ci95_half_width": 3.09,
+      "trials": 330,
+      "result_date": "2026-08-26",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "xiaomi/mimo-v2.6-flash",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 16.06,
+      "ci95_half_width": 3.36,
+      "trials": 330,
+      "result_date": "2026-11-10",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "xiaomi/mimo-v2.6-pro",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 26.97,
+      "ci95_half_width": 3.61,
+      "trials": 330,
+      "result_date": "2026-11-10",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "zhipuai/glm-5.3",
+      "harness": "claude-code",
+      "harness_version": "2.1.207",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 41.82,
+      "ci95_half_width": 3.23,
+      "trials": 330,
+      "result_date": "2026-08-26",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "zhipuai/glm-5.3-flash",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 36.67,
+      "ci95_half_width": 3.66,
+      "trials": 330,
+      "result_date": "2026-11-02",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.0.0",
+      "model": "zhipuai/glm-5.3-flash",
+      "harness": "claude-code",
+      "harness_version": "2.1.285",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 35.76,
+      "ci95_half_width": 3.54,
+      "trials": 330,
+      "result_date": "2026-10-06",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "alibaba/qwen4-max",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "xhigh",
+      "metric": "accuracy_pct",
+      "score": 45.15,
+      "ci95_half_width": 3.54,
+      "trials": 330,
+      "result_date": "2026-12-01",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "anthropic/claude-fable-5-2",
+      "harness": "claude-code",
+      "harness_version": "2.1.321",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 65.76,
+      "ci95_half_width": 2.85,
+      "trials": 330,
+      "result_date": "2026-11-10",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "anthropic/claude-haiku-5-5",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 40,
+      "ci95_half_width": 3.61,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "deepseek/deepseek-v4-pro-0813",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 6.67,
+      "ci95_half_width": 2.52,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "google/gemini-3.1-pro-preview",
+      "harness": "antigravity-cli",
+      "harness_version": "1.5.2",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 2.73,
+      "ci95_half_width": 1.68,
+      "trials": 330,
+      "result_date": "2026-11-15",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "google/gemini-4-argon",
+      "harness": "antigravity-cli",
+      "harness_version": "1.5.2",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 55.45,
+      "ci95_half_width": 2.85,
+      "trials": 330,
+      "result_date": "2026-11-13",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "google/gemini-4-carbon",
+      "harness": "antigravity-cli",
+      "harness_version": "1.5.7",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 64.55,
+      "ci95_half_width": 3.23,
+      "trials": 330,
+      "result_date": "2026-11-14",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "google/gemini-4-hydrogen",
+      "harness": "antigravity-cli",
+      "harness_version": "1.5.7",
+      "effort": "high",
+      "metric": "accuracy_pct",
+      "score": 56.36,
+      "ci95_half_width": 2.97,
+      "trials": 330,
+      "result_date": "2026-11-13",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "google/gemini-4-neon",
+      "harness": "antigravity-cli",
+      "harness_version": "1.5.12",
+      "effort": "xhigh",
+      "metric": "accuracy_pct",
+      "score": 61.21,
+      "ci95_half_width": 2.85,
+      "trials": 330,
+      "result_date": "2026-11-20",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "meta/muse-ember-1.0",
+      "harness": "muse-code",
+      "harness_version": "1.4.14",
+      "effort": "xhigh",
+      "metric": "accuracy_pct",
+      "score": 30.61,
+      "ci95_half_width": 3.8,
+      "trials": 330,
+      "result_date": "2026-11-10",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "meta/muse-wonder-1.0",
+      "harness": "muse-code",
+      "harness_version": "1.4.14",
+      "effort": "xhigh",
+      "metric": "accuracy_pct",
+      "score": 46.97,
+      "ci95_half_width": 3.78,
+      "trials": 330,
+      "result_date": "2026-11-13",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "minimax/minimax-m3",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 7.58,
+      "ci95_half_width": 2.75,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "mistral/mistral-large-4",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 27.58,
+      "ci95_half_width": 3.87,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "moonshotai/kimi-k3",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 23.03,
+      "ci95_half_width": 3.73,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "moonshotai/kimi-k3.1-pro",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 59.7,
+      "ci95_half_width": 4.18,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "openai/gpt-5.4-mini",
+      "harness": "codex-cli",
+      "harness_version": "0.164.0",
+      "effort": "xhigh",
+      "metric": "accuracy_pct",
+      "score": 1.82,
+      "ci95_half_width": 1.26,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "openai/gpt-6.1-terra",
+      "harness": "codex-cli",
+      "harness_version": "0.164.0",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 53.33,
+      "ci95_half_width": 3.09,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "openai/gpt-6.2-astra",
+      "harness": "codex-cli",
+      "harness_version": "0.169.0",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 62.12,
+      "ci95_half_width": 2.3,
+      "trials": 330,
+      "result_date": "2026-11-17",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "openai/gpt-6.2-sol",
+      "harness": "codex-cli",
+      "harness_version": "0.169.0",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 61.52,
+      "ci95_half_width": 2.75,
+      "trials": 330,
+      "result_date": "2026-11-17",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "reflection/beam-1.0-501b-a23b",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 6.36,
+      "ci95_half_width": 1.68,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "xiaomi/mimo-v2.6-flash",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 16.06,
+      "ci95_half_width": 3.36,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "xiaomi/mimo-v2.6-pro",
+      "harness": "mini-swe-agent",
+      "harness_version": "2.4.6",
+      "effort": "none",
+      "metric": "accuracy_pct",
+      "score": 26.97,
+      "ci95_half_width": 3.61,
+      "trials": 330,
+      "result_date": "2026-11-12",
+      "source": "terminal-bench"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "benchmark_version": "4.1.0",
+      "model": "zhipuai/glm-5.3-flash",
+      "harness": "claude-code",
+      "harness_version": "2.1.311",
+      "effort": "max",
+      "metric": "accuracy_pct",
+      "score": 36.97,
+      "ci95_half_width": 3.64,
+      "trials": 330,
+      "result_date": "2026-11-12",
       "source": "terminal-bench"
     }
   ],
   "support": [
     {
-      "harness": "h-one",
-      "model": "alpha/one-1",
+      "harness": "antigravity-cli",
+      "model": "google/gemini-3.1-pro-preview",
       "evidence": "benchmark_observed",
       "efforts": [
         "high"
       ],
-      "benchmark": "bench-a",
-      "last_result_date": "2026-01-01"
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-15"
     },
     {
-      "harness": "h-one",
-      "model": "alpha/one-2",
+      "harness": "antigravity-cli",
+      "model": "google/gemini-4-argon",
       "evidence": "benchmark_observed",
       "efforts": [
         "high"
       ],
-      "benchmark": "bench-a",
-      "last_result_date": "2026-01-01"
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-13"
     },
     {
-      "harness": "h-two",
-      "model": "beta/two-1",
+      "harness": "antigravity-cli",
+      "model": "google/gemini-4-carbon",
       "evidence": "benchmark_observed",
-      "efforts": [],
-      "benchmark": "bench-a",
-      "last_result_date": "2026-01-01"
+      "efforts": [
+        "high"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-14"
+    },
+    {
+      "harness": "antigravity-cli",
+      "model": "google/gemini-4-hydrogen",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "high"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-13"
+    },
+    {
+      "harness": "antigravity-cli",
+      "model": "google/gemini-4-neon",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "xhigh"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-20"
+    },
+    {
+      "harness": "claude-code",
+      "model": "anthropic/claude-fable-5",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "claude-code",
+      "model": "anthropic/claude-fable-5-1",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-09-02"
+    },
+    {
+      "harness": "claude-code",
+      "model": "anthropic/claude-fable-5-2",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-10"
+    },
+    {
+      "harness": "claude-code",
+      "model": "anthropic/claude-haiku-5-5",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "claude-code",
+      "model": "anthropic/claude-opus-4-8",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "claude-code",
+      "model": "anthropic/claude-opus-5",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "claude-code",
+      "model": "anthropic/claude-opus-5-5",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-09-30"
+    },
+    {
+      "harness": "claude-code",
+      "model": "anthropic/claude-sonnet-5",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "claude-code",
+      "model": "anthropic/claude-sonnet-5-5",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-09-30"
+    },
+    {
+      "harness": "claude-code",
+      "model": "deepseek/deepseek-v4-pro-0813",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "claude-code",
+      "model": "mistral/mistral-large-4",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "claude-code",
+      "model": "moonshotai/kimi-k3",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "claude-code",
+      "model": "moonshotai/kimi-k3.1-pro",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "claude-code",
+      "model": "zhipuai/glm-5.3",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "claude-code",
+      "model": "zhipuai/glm-5.3-flash",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "none",
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-5.4-mini",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "xhigh"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-5.6-luna",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-5.6-sol",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-5.6-terra",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-6-luna",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-09-30"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-6-sol",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-09-30"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-6.1-sol",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-09-30"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-6.1-terra",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-6.2-astra",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-17"
+    },
+    {
+      "harness": "codex-cli",
+      "model": "openai/gpt-6.2-sol",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "max"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-17"
+    },
+    {
+      "harness": "grok-build",
+      "model": "xai/grok-4.5",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "none"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "grok-build",
+      "model": "xai/grok-4.6",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "none"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-08-26"
+    },
+    {
+      "harness": "mini-swe-agent",
+      "model": "alibaba/qwen4-max",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "xhigh"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-12-01"
+    },
+    {
+      "harness": "mini-swe-agent",
+      "model": "google/gemini-3.7-flash",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "high"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-09-02"
+    },
+    {
+      "harness": "mini-swe-agent",
+      "model": "google/gemini-3.8-flash",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "high"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-09-01"
+    },
+    {
+      "harness": "mini-swe-agent",
+      "model": "minimax/minimax-m3",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "none"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "mini-swe-agent",
+      "model": "reflection/beam-1.0-501b-a23b",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "none"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "mini-swe-agent",
+      "model": "xiaomi/mimo-v2.6-flash",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "none"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "mini-swe-agent",
+      "model": "xiaomi/mimo-v2.6-pro",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "none"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-12"
+    },
+    {
+      "harness": "muse-code",
+      "model": "meta/muse-ember-1.0",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "xhigh"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-10"
+    },
+    {
+      "harness": "muse-code",
+      "model": "meta/muse-spark-1.3",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "xhigh"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-09-30"
+    },
+    {
+      "harness": "muse-code",
+      "model": "meta/muse-wonder-1.0",
+      "evidence": "benchmark_observed",
+      "efforts": [
+        "xhigh"
+      ],
+      "benchmark": "terminal-bench",
+      "last_result_date": "2026-11-13"
     }
   ]
 }

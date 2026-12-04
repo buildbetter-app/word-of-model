@@ -1,11 +1,10 @@
 // Identifier grammars (docs/spec.md section 3.1).
 //
-// This is the only file in the repository where `z.string(` may appear;
-// `pnpm check:strings` enforces that. Every string schema below has a maximum
-// length and a pattern anchored at both ends (or is an enum), so no schema built
-// from these can hold free text.
+// Every exported string grammar has a bounded length and an anchored pattern,
+// or a closed list of values. The contract checker walks schemas that use them.
 
 import { z } from 'zod';
+import { REVIEW_FIELD_MEANINGS } from './agent-strings.ts';
 
 import { lintModelSlug, MODEL_SLUG_MAX_LENGTH, MODEL_SLUG_PATTERN } from './idlint.ts';
 import { URLS } from './urls.ts';
@@ -146,25 +145,25 @@ export type Revision = z.infer<typeof Revision>;
 // Server-minted and operator-minted values
 // ---------------------------------------------------------------------------
 
-/** Server-minted: `rep_` and 20 characters drawn from 0-9a-z. */
+/** Server-minted: `rep_` and 16 random bytes in lowercase hexadecimal. */
 export const ReporterId = z
   .string()
-  .max(24)
-  .regex(/^rep_[0-9a-z]{20}$/);
+  .max(36)
+  .regex(/^rep_[0-9a-f]{32}$/);
 export type ReporterId = z.infer<typeof ReporterId>;
 
-/** Server-minted: `rev_` and 20 characters drawn from 0-9a-z. */
+/** Server-minted: `rev_` and 16 random bytes in lowercase hexadecimal. */
 export const ReviewId = z
   .string()
-  .max(24)
-  .regex(/^rev_[0-9a-z]{20}$/);
+  .max(36)
+  .regex(/^rev_[0-9a-f]{32}$/);
 export type ReviewId = z.infer<typeof ReviewId>;
 
-/** Server-minted: `wom_` and 32 random bytes in base64url. */
+/** Server-minted: `wom_` and 32 random bytes in lowercase hexadecimal. */
 export const ReporterToken = z
   .string()
-  .max(47)
-  .regex(/^wom_[A-Za-z0-9_-]{43}$/);
+  .max(68)
+  .regex(/^wom_[0-9a-f]{64}$/);
 export type ReporterToken = z.infer<typeof ReporterToken>;
 
 /** Operator-minted: `inv_` and 16 random bytes in base64url. Input-only. */
@@ -226,7 +225,7 @@ function isServiceUrl(text: string): boolean {
 }
 
 /**
- * The origin of a service: `https://wom.example.org`. Input-only. The pattern
+ * The origin of a service: `https://wom.example.org`. The pattern
  * admits a scheme, a host, an optional port and an optional trailing slash, and
  * nothing else; the refinement applies the URL rule of section 6.2.
  */
@@ -254,3 +253,22 @@ export type ProviderKey = z.infer<typeof ProviderKey>;
 /** One of the complete strings of the closed URL list (section 3.4). */
 export const Url = z.enum(URLS);
 export type Url = z.infer<typeof Url>;
+/** Media type accepted on JSON POST bodies by both service ingress gates. */
+export function isJsonRequestType(value: string | null | undefined): boolean {
+  return typeof value === 'string' && /^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i.test(value);
+}
+
+/** A clipped SHA-256 digest used in the public refresh candidate summary. */
+export const RefreshHashPrefix = z.string().max(12).regex(/^[0-9a-f]{12}$/);
+
+/** Numeric address reported by Node's bound TCP listener. */
+export const ListenAddress = z.string().max(45).regex(/^[0-9a-fA-F:.]{2,45}$/).refine(value => {
+  try {
+    const bracketed = value.includes(':') ? `[${value}]` : value;
+    return new URL(`http://${bracketed}`).hostname === bracketed || value.includes(':');
+  } catch { return false; }
+});
+
+// These named input grammars carry descriptions for the advertised MCP schema.
+export const ReviewModelId = ModelId.describe(REVIEW_FIELD_MEANINGS.model_id);
+export const ReviewHarnessId = HarnessId.describe(REVIEW_FIELD_MEANINGS.harness_id);

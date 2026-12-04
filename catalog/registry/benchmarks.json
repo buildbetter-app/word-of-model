@@ -1,0 +1,8 @@
+[
+  { "id": "aider-polyglot", "metric": "accuracy_pct", "higher_is_better": true, "url": "https://aider.chat/docs/leaderboards/", "availability": "link_out", "link_out_reason": "source_stale", "source": null },
+  { "id": "artificial-analysis", "metric": "accuracy_pct", "higher_is_better": true, "url": "https://artificialanalysis.ai/", "availability": "link_out", "link_out_reason": "terms_forbid_redistribution", "source": null },
+  { "id": "epoch-benchmarks", "metric": "accuracy_pct", "higher_is_better": true, "url": "https://epoch.ai/benchmarks", "availability": "link_out", "link_out_reason": "not_ingested_in_v0", "source": null },
+  { "id": "metr-time-horizons", "metric": "accuracy_pct", "higher_is_better": true, "url": "https://metr.org/time-horizons/", "availability": "link_out", "link_out_reason": "not_ingested_in_v0", "source": null },
+  { "id": "swe-bench", "metric": "accuracy_pct", "higher_is_better": true, "url": "https://www.swebench.com/", "availability": "link_out", "link_out_reason": "licence_non_commercial", "source": null },
+  { "id": "terminal-bench", "metric": "accuracy_pct", "higher_is_better": true, "url": "https://www.tbench.ai/", "availability": "included", "link_out_reason": null, "source": "terminal-bench" }
+]

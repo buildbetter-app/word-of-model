@@ -287,3 +287,25 @@ export const CLI_COMMANDS = {
 } as const satisfies Record<string, CliCommandStrings>;
 
 export type CliCommandPath = keyof typeof CLI_COMMANDS;
+
+export const URL_SOURCES = ['config', 'flag', 'env', 'none'] as const;
+export const SERVE_EVENTS = { listening: 'listening', configError: 'config_error' } as const;
+export const SERVICE_CONFIG_VARIABLES = [
+  'WOM_HOST', 'WOM_PORT', 'WOM_DB', 'WOM_SNAPSHOT_PATH', 'WOM_PUBLIC_ORIGIN',
+  'WOM_TRUSTED_PROXY_HOPS', 'WOM_ALLOWED_ORIGINS', 'WOM_REGISTRATION', 'WOM_MIN_GROUPS',
+  'WOM_ANON_DAILY_REVIEW_CAP', 'WOM_REVIEWS_CACHE_TTL_S', 'unknown',
+] as const;
+
+export const PROPOSAL_FLAGS = ['no_digit', 'deprecated', 'single_segment'] as const;
+export const REFRESH_REASONS = [
+  'accuracy', 'archive_duplicate_path', 'archive_file_limit', 'archive_not_regular', 'archive_path',
+  'confidence_interval', 'duplicate_result', 'invalid_boolean', 'invalid_canonical_id', 'invalid_date',
+  'invalid_harness_version', 'invalid_listing', 'invalid_listing_slug', 'invalid_modalities', 'invalid_price',
+  'invalid_reasoning_options', 'invalid_token_limit', 'leaderboard_version', 'malformed_json', 'no_facts_listing',
+  'not_chat', 'not_selected_listing', 'reasoning_effort', 'rehosted_or_invalid_canonical_id', 'result_date',
+  'trials', 'unknown_effort', 'unknown_harness', 'unknown_modality', 'unknown_model', 'unknown_status', 'unverified_harness',
+] as const;
+export const REFRESH_ACKNOWLEDGEMENT_FIELDS = [
+  'context_tokens', 'max_output_tokens', 'status', 'usd_per_mtok.input', 'usd_per_mtok.output',
+  'usd_per_mtok.cache_read', 'usd_per_mtok.cache_write',
+] as const;

@@ -28,12 +28,16 @@ export const MCP_BODY_MAX_BYTES = 65536;
 export const TRUSTED_REVIEWS_PER_DAY = 200;
 /** Per reporter. An update counts as one. */
 export const ANON_REVIEWS_PER_DAY = 30;
+export const ANON_REVIEW_RETENTION_DAYS = 180;
+export const ANON_REPORTER_RETENTION_DAYS = 180;
 export const ANON_REVIEWS_PER_DAY_GLOBAL_DEFAULT = 5000;
 
 export const ANON_REGISTRATIONS_PER_PREFIX_PER_DAY = 5;
 export const ANON_REGISTRATIONS_PER_DAY_GLOBAL = 500;
 
 export const READS_PER_PREFIX_PER_MINUTE = 120;
+/** Elapsed review aggregation time shared by all callers per service minute. */
+export const REVIEWS_AGGREGATION_BUDGET_MS = 20_000;
 export const AUTH_FAILURES_PER_PREFIX_PER_HOUR = 20;
 
 export const REVIEWS_CACHE_TTL_S_DEFAULT = 60;
@@ -48,6 +52,8 @@ export const TOOLS_LIST_MAX_BYTES = 12288;
  * `structuredContent`; the limit is on the text, not on the two together.
  */
 export const REVIEWS_RESPONSE_MAX_BYTES = 12288;
+/** The client byte cap on all other HTTP response bodies, including errors. */
+export const SERVICE_RESPONSE_MAX_BYTES = 65536;
 
 export const HTTP_TIMEOUT_MS = 10000;
 

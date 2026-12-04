@@ -30,4 +30,4 @@ export type Caller = { reporter_id: ReporterId; identity: Identity; stratum: Str
 export type AuthState = 'none' | 'valid' | 'invalid' | 'revoked';
 
 /** The Streamable HTTP entry of @wom/mcp, as the service calls it after its own middleware. */
-export type McpFetch = (request: Request, ctx: { caller: Caller | null; auth: AuthState }) => Promise<Response>;
+export type McpFetch = (request: Request, authorize: () => { caller: Caller | null; auth: AuthState }) => Promise<Response>;

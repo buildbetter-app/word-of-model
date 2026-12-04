@@ -1,0 +1,7 @@
+{
+  "developer.mozilla.org": "hono (Service Worker API reference)",
+  "developers.cloudflare.com": "hono (Workers API reference)",
+  "hono.dev": "hono (API references)",
+  "localhost": "hono (temporary URL base for relative requests)",
+  "raw.githubusercontent.com": "@modelcontextprotocol/server (vendored Ajv meta-schema identifier)"
+}

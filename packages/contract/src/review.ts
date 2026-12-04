@@ -12,6 +12,8 @@ import {
   CatalogVersion,
   HarnessId,
   InviteCode,
+  ReviewModelId,
+  ReviewHarnessId,
   IsoDate,
   ModelId,
   Month,
@@ -142,8 +144,8 @@ const describe = REVIEW_FIELD_DESCRIPTIONS;
 export const ReviewInput = z
   .strictObject({
     review_id: ReviewId.optional().describe(describe.review_id),
-    model_id: ModelId.describe(describe.model_id),
-    harness_id: HarnessId.describe(describe.harness_id),
+    model_id: ReviewModelId,
+    harness_id: ReviewHarnessId,
     effort: Effort.describe(describe.effort),
     task_type: TaskType.describe(describe.task_type),
     task_size: TaskSize.describe(describe.task_size),
@@ -205,7 +207,7 @@ export const SubmitOutput = z.strictObject({
 });
 export type SubmitOutput = z.infer<typeof SubmitOutput>;
 
-function identityMatchesStratum({ identity, stratum }: { identity: Identity; stratum: Stratum }): boolean {
+export function identityMatchesStratum({ identity, stratum }: { identity: Identity; stratum: Stratum }): boolean {
   // Either stratum is possible for the reserved GitHub identity (section 8.3).
   return identity === 'github' || stratum === (identity === 'invite' ? 'trusted' : 'anonymous');
 }
@@ -328,8 +330,6 @@ export const Cell = z
     groups: GroupsBucket,
     /** Trusted reviews in the cell, or own reviews when scope is `mine`. */
     reviews: ReviewsBucket,
-    /** Anonymous-stratum reviews in the cell; `0` when scope is `mine`. */
-    unverified_reviews: ReviewsBucket,
     /** Exact count when scope is `mine`, else null. */
     own_reviews: Count.nullable(),
     stats: Stats.nullable(),
@@ -345,7 +345,7 @@ export type Cell = z.infer<typeof Cell>;
  *
  * Checked here as well as stated in section 9: `breakdown` never holds a cell
  * with evidence `none`; with scope `mine` every cell has evidence `none` or
- * `own`, `groups` and `unverified_reviews` of `0` and an exact `own_reviews`;
+ * `own`, `groups` of `0` and an exact `own_reviews`;
  * with scope `all` no cell has evidence `own` or an `own_reviews` count.
  */
 export const ReviewsOutput = z
@@ -370,7 +370,6 @@ export const ReviewsOutput = z
         output.scope === 'mine'
           ? (cell.evidence === 'none' || cell.evidence === 'own') &&
             cell.groups === '0' &&
-            cell.unverified_reviews === '0' &&
             cell.own_reviews !== null
           : cell.evidence !== 'own' && cell.own_reviews === null;
       if (!consistent) ctx.addIssue({ code: 'custom', path });

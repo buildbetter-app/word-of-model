@@ -1,12 +1,35 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { z } from 'zod';
 
 import { schemaViolations } from '../scripts/check-strings.ts';
+import { CliDone } from '../src/cli.ts';
+import { parseOutput } from '../src/outputs.ts';
+import { GroupSlug, LookupQuery } from '../src/grammar.ts';
+import {
+  LooseRecordControl, ProseStringControl, StrictRecordControl, UnboundedStringControl,
+} from '../src/fixtures/schema-controls.ts';
 
 test('S1: the schema walk rejects even an enum-keyed loose record', () => {
-  const keys = z.enum(['known']);
-  const value = z.boolean();
-  assert.deepEqual(schemaViolations('Strict', z.record(keys, value)), []);
-  assert.match(schemaViolations('Loose', z.looseRecord(keys, value)).join('\n'), /^Loose: a loose record/);
+  assert.deepEqual(schemaViolations('Strict', StrictRecordControl), []);
+  assert.match(schemaViolations('Loose', LooseRecordControl).join('\n'), /^Loose: a loose record/);
+});
+
+test('String schemas require finite length and reject prose, except for LookupQuery', () => {
+  assert.match(schemaViolations('Unbounded', UnboundedStringControl).join('\n'), /maximum length/);
+  const violations = schemaViolations('Prose', ProseStringControl).join('\n');
+  assert.match(violations, /requires an anchored pattern/);
+  assert.match(violations, /accepts a prose probe/);
+  assert.deepEqual(schemaViolations('LookupQuery', LookupQuery, 'input'), []);
+});
+
+test('Input-only and operator-only grammars cannot escape through output wrappers', () => {
+  const wrapped = CliDone.extend({ echo: LookupQuery.optional().array() }).and(CliDone);
+  assert.match(schemaViolations('Wrapped', wrapped).join('\n'), /not a reviewed grammar for this position/);
+  assert.match(schemaViolations('Public', GroupSlug).join('\n'), /not a reviewed grammar for this position/);
+  assert.deepEqual(schemaViolations('Operator', GroupSlug, 'admin'), []);
+});
+
+test('Output parsing requires the registered schema object even when a clone parses the same values', () => {
+  assert.deepEqual(parseOutput(CliDone, { contract: 1 }), { contract: 1 });
+  assert.throws(() => parseOutput(CliDone.extend({}), { contract: 1 }), { code: 'internal' });
 });
