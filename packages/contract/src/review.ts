@@ -328,7 +328,6 @@ export const Cell = z
     groups: GroupsBucket,
     /** Trusted reviews in the cell, or own reviews when scope is `mine`. */
     reviews: ReviewsBucket,
-    /** Anonymous-stratum reviews in the cell; `0` when scope is `mine`. */
     /** Exact count when scope is `mine`, else null. */
     own_reviews: Count.nullable(),
     stats: Stats.nullable(),

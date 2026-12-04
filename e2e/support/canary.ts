@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { parseMcpWire } from './mcp.ts';
 import { CANARY, SAFE_CANARY } from './stubs.ts';
 import type { SavedStep, Transcript } from './transcript.ts';
 
-const PREFIX = CANARY.split(' ')[0]!;
+const MARKER = CANARY.split(' ')[0]!.toLowerCase();
 
 type RecordValue = Record<string, unknown>;
 export const maybeObject = (value: unknown): RecordValue | undefined =>
@@ -15,7 +14,16 @@ export const maybeJson = (text: string): unknown => {
 };
 
 export function noMarker(text: string | Buffer, label: string): void {
-  for (const marker of [PREFIX, SAFE_CANARY]) assert(!text.includes(marker), `Canary reached ${label}`);
+  const raw = text.toString();
+  const check = (value: string): void => assert(!value.toLowerCase().includes(MARKER), `Canary reached ${label}`);
+  check(raw);
+  const decoded = raw.replace(/%([0-9a-f]{2})|\\u([0-9a-f]{4})/gi, (_, percent, unicode) =>
+    String.fromCharCode(parseInt(percent ?? unicode, 16)));
+  check(decoded);
+  for (const match of decoded.matchAll(/[A-Za-z0-9+/_-]{18,}={0,2}/g)) {
+    // A long base64 string can contain the marker at any byte alignment.
+    for (let offset = 0; offset < 4; offset++) check(Buffer.from(match[0].slice(offset), 'base64').toString());
+  }
 }
 
 function scanJson(value: unknown, label: string, allow: (path: string, value: string) => boolean, path = ''): void {
@@ -42,7 +50,7 @@ function scanStep(step: SavedStep): void {
       assert.equal(maybeObject(step.response.message)?.id, id);
       scanJson(step.response.message, label, (path, value) => path === 'id' && value === id);
       const wire = step.response.stdout ?? '';
-      assert(!wire.includes(PREFIX));
+      noMarker(wire.replace(SAFE_CANARY, ''), label);
       assert.equal(wire.split(SAFE_CANARY).length - 1, 1);
     } else {
       noMarker(step.response.stdout ?? '', label);
@@ -55,7 +63,7 @@ function scanStep(step: SavedStep): void {
       const rpc = parseMcpWire(step.response);
       assert.equal(rpc.id, triedId);
       scanJson(rpc, label, (path, value) => path === 'id' && value === SAFE_CANARY);
-      assert(!step.response.body.includes(PREFIX), `Canary reached raw ${label} bytes`);
+      noMarker(step.response.body.replace(SAFE_CANARY, ''), label);
       assert.equal(step.response.body.split(SAFE_CANARY).length - 1, 1, `Expected exactly the echoed id at ${label}`);
     } else {
       noMarker(step.response.body, label);
@@ -72,9 +80,9 @@ function scanStep(step: SavedStep): void {
 }
 
 export function assertCanaries(transcript: Transcript, scenario: 'E10' | 'E11', dbPaths: string[] = []): void {
-  const steps = transcript.readSteps().filter((step) => step.scenario === scenario);
+  const steps = transcript.rawCanarySteps(scenario);
   assert(steps.length, 'Canary proof requires saved traffic');
   for (const step of steps) scanStep(step);
-  noMarker(readFileSync(join(transcript.dir, 'service.log')), 'saved service log');
+  for (const log of transcript.rawServiceLogs()) noMarker(log, 'service log');
   for (const db of dbPaths) noMarker(readFileSync(db), 'saved SQLite file or WAL');
 }

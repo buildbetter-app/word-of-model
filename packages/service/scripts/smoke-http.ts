@@ -14,7 +14,7 @@ export const transcript: unknown[] = [];
 const entry = fileURLToPath(new URL('./smoke-server.ts', import.meta.url));
 
 export function redact(text: string): string {
-  return text.replace(/wom_[A-Za-z0-9_-]{43}/g, 'wom_***').replace(/inv_[A-Za-z0-9_-]{22}/g, 'inv_***');
+  return text.replace(/wom_[0-9a-f]{64}/g, 'wom_***').replace(/inv_[A-Za-z0-9_-]{22}/g, 'inv_***');
 }
 
 export function note(scenario: string, message: string, facts?: unknown): void {
@@ -122,7 +122,7 @@ export async function withService<T>(scenario: string, db: string, run: (s: Smok
         const response: unknown = JSON.parse(line);
         assert.ok(typeof response === 'object' && response !== null);
         assert.deepEqual(Object.keys(response), ['t', 'route', 'method', 'status', 'ms', 'reporter_id']);
-        assert.doesNotMatch(line, /smoke-marker7|synthetic-dependency-diagnostic|wom_[A-Za-z0-9_-]{43}|inv_[A-Za-z0-9_-]{22}/);
+        assert.doesNotMatch(line, /smoke-marker7|synthetic-dependency-diagnostic|wom_[0-9a-f]{64}|inv_[A-Za-z0-9_-]{22}/);
         transcript.push({ scenario, surface: 'service', response });
       }
     } finally { clearTimeout(timer); }

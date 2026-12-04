@@ -13,3 +13,5 @@ export * from './ops.ts';
 export * from './errors.ts';
 export * from './backend.ts';
 export * from './agent-strings.ts';
+export * from './cli.ts';
+export * from './legacy-ids.ts';

@@ -1,32 +1,32 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, writeSync } from 'node:fs';
 
 import type { Catalog } from '@wom/catalog';
 import {
   BenchmarksInput,
   CatalogVersion,
+  CliConfigView,
+  CliDone,
+  CliStatus,
   CLI_COMMANDS,
   CLI_DESCRIPTION,
   CLI_GLOBAL_OPTIONS,
   CLI_NAME,
   CONTRACT_VERSION,
-  Contract,
-  Count,
   ErrorBody,
   EXIT_CODE,
   GroupSlug,
-  Identity,
-  InviteCode,
-  IsoDate,
+  InviteCreated,
+  InviteList,
+  InviteUses,
   LookupInput,
   parseInput,
   parseOutput,
   RegisterInput,
   ReporterId,
+  ReporterList,
   REST_BODY_MAX_BYTES,
   ReviewInput,
   ReviewsInput,
-  ServiceUrl,
-  StatusOutput,
   toWomError,
   Version,
   VOCAB,
@@ -37,7 +37,6 @@ import type { CliCommandPath, CliCommandStrings } from '@wom/contract';
 import { serveMcpStdio } from '@wom/mcp';
 import { admin, openStore } from '@wom/service';
 import { Command, CommanderError } from 'commander';
-import { z } from 'zod';
 
 import { ClientBackend } from './client-backend.ts';
 import { ClientFiles } from './config.ts';
@@ -79,17 +78,16 @@ function printError(body: ErrorBody): void {
   process.stderr.write(`${JSON.stringify(body)}\n`);
 }
 
-const Done = z.strictObject({ contract: Contract });
-const ConfigView = z.strictObject({ contract: Contract, url: ServiceUrl.nullable() });
-const InviteUses = z.int().min(1).max(1000);
-const InviteCreated = z.strictObject({ invite_code: InviteCode, group: GroupSlug, uses: InviteUses });
-const InviteList = z.array(z.strictObject({ group: GroupSlug, uses_left: Count, created_on: IsoDate }));
-const ReporterList = z.array(z.strictObject({
-  reporter_id: ReporterId, identity: Identity, group: GroupSlug.nullable(), revoked: z.boolean(), reviews: Count, created_on: IsoDate,
-}));
+function protectProcess(): void {
+  const exit = () => {
+    try { writeSync(2, '{"error":"internal"}\n'); } finally { process.exit(1); }
+  };
+  process.on('uncaughtException', exit);
+  process.on('unhandledRejection', exit);
+}
 
 function acknowledge(): void {
-  print(parseOutput(Done, { contract: CONTRACT_VERSION }));
+  print(parseOutput(CliDone, { contract: CONTRACT_VERSION }));
 }
 
 async function readReviewFile(file: string): Promise<unknown> {
@@ -152,7 +150,8 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
       .exitOverride();
 
     const urlFlag = () => program.opts<{ url?: string }>().url;
-    const serviceClient = () => new ServiceClient(files.resolveOrigin(urlFlag(), process.env.WOM_URL), options.version, files);
+    const resolveOrigin = () => files.resolveOrigin(urlFlag(), process.env.WOM_URL);
+    const serviceClient = () => new ServiceClient(resolveOrigin().origin, options.version, files);
     const offline = new ClientBackend(options.catalog, new ServiceClient(null, options.version, files));
     const online = () => new ClientBackend(options.catalog, serviceClient());
 
@@ -195,18 +194,14 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
       print(await serviceClient().deleteReporter());
     });
     command(program, 'status').action(async () => {
-      const client = serviceClient();
-      const origin = client.origin;
+      const { origin, source } = resolveOrigin();
+      const client = new ServiceClient(origin, options.version, files);
       const tokenStored = origin !== null && files.credential(origin) !== undefined;
       const service = origin === null ? null : await client.status();
-      const Status = z.strictObject({
-        contract: Contract, version: Version, catalog_version: CatalogVersion,
-        config_path: z.literal(files.directory), url_configured: z.boolean(), service_origin: ServiceUrl.nullable(),
-        token_stored: z.boolean(), service: StatusOutput.nullable(),
-      });
-      print(parseOutput(Status, {
+      print(parseOutput(CliStatus, {
         contract: CONTRACT_VERSION, version: options.version, catalog_version: options.catalogVersion,
-        config_path: files.directory, url_configured: origin !== null, service_origin: origin, token_stored: tokenStored, service,
+        config_path: files.directory, url_configured: origin !== null, service_origin: source === 'config' ? origin : null,
+        url_source: source, token_stored: tokenStored, service,
       }));
     });
 
@@ -220,17 +215,20 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
       files.unsetOrigin();
       acknowledge();
     });
-    command(config, 'config show').action(() => print(parseOutput(ConfigView, {
-      contract: CONTRACT_VERSION, url: files.configuredOrigin(),
-    })));
+    command(config, 'config show').action(() => {
+      const { origin, source } = resolveOrigin();
+      print(parseOutput(CliConfigView, { contract: CONTRACT_VERSION, url: source === 'config' ? origin : null, url_source: source }));
+    });
 
     command(program, 'mcp').configureHelp({ showGlobalOptions: false }).action((opts: { readOnly?: boolean }) => {
       if (urlFlag() !== undefined) throw new WomError('invalid_request');
+      protectProcess();
       const client = new ServiceClient(files.configuredOrigin(), options.version, files);
       serveMcpStdio(new ClientBackend(options.catalog, client), { version: options.version, readOnly: opts.readOnly === true });
     });
     command(program, 'serve', { host: 'h', port: 'n', db: 'path', snapshot: 'path' })
       .action(async (opts: { host?: string; port?: string; db?: string; snapshot?: string }) => {
+        protectProcess();
         await serve({ ...opts, port: integerFlag(opts.port) }, options.version, options.catalog);
       });
     installAdmin(program);

@@ -62,8 +62,8 @@ export type UsdPerMtok = z.infer<typeof UsdPerMtok>;
 export const TokenCount = z.int().min(1).max(TOKENS_MAX);
 export type TokenCount = z.infer<typeof TokenCount>;
 
-/** An integer of 0 or more, without a safe-integer ceiling. */
-export const Count = z.number().min(0).refine(Number.isInteger);
+/** A nonnegative integer within the exact JSON number range. */
+export const Count = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 export type Count = z.infer<typeof Count>;
 
 /** True when `values` are distinct members of `order` and appear in the order of `order`. */
@@ -177,7 +177,7 @@ export const BenchmarkResult = z.strictObject({
   metric: Metric,
   score: Percent,
   ci95_half_width: Percent.nullable(),
-  trials: z.number().min(1).refine(Number.isInteger).nullable(),
+  trials: z.int().min(1).max(Number.MAX_SAFE_INTEGER).nullable(),
   result_date: IsoDate,
   source: SourceId,
 });

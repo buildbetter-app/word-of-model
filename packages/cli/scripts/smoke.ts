@@ -56,7 +56,7 @@ function record(data: object): void {
   const line = JSON.stringify(data)
     .replaceAll(scratch, '<scratch>')
     .replaceAll(root, '<repo>/')
-    .replace(/wom_[A-Za-z0-9_-]{43}/g, 'wom_***')
+    .replace(/wom_[0-9a-f]{64}/g, 'wom_***')
     .replace(/inv_[A-Za-z0-9_-]{22}/g, 'inv_***');
   appendFileSync(transcript, `${line}\n`);
 }
@@ -67,15 +67,15 @@ function result(check: string, outcome: 'pass' | 'skip', reason?: string): void 
 }
 
 type Run = { code: number | null; stdout: string; stderr: string };
-type RunOptions = { offline?: boolean; canned?: boolean; env?: Record<string, string>; stdin?: string; cwd?: string };
+type RunOptions = { offline?: boolean; canned?: boolean; env?: Record<string, string>; stdin?: string; cwd?: string; preload?: string };
 async function run(scenario: string, argv: string[], options: RunOptions = {}): Promise<Run> {
   step = scenario;
   const start = performance.now();
-  const args = [...(options.offline ? ['--import', noNetwork] : []), options.canned ? canned : fixture, ...argv];
+  const args = [...(options.preload ? ['--import', options.preload] : []), ...(options.offline ? ['--import', noNetwork] : []), options.canned ? canned : fixture, ...argv];
   const run = await new Promise<Run>((resolve) => {
     const child = execFile(process.execPath, args, {
       cwd: options.cwd ?? root,
-      env: { HOME: home, USERPROFILE: home, WOM_SMOKE_NETWORK_LOG: networkLog, ...options.env },
+      env: { HOME: home, USERPROFILE: home, ...(options.offline ? { WOM_SMOKE_NETWORK_LOG: networkLog } : {}), ...options.env },
       encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL',
     }, (error, stdout, stderr) => {
       resolve({ code: error ? typeof error.code === 'number' ? error.code : null : 0, stdout, stderr });
@@ -152,7 +152,7 @@ async function offlineChecks(catalogStub: boolean): Promise<void> {
   assert.deepEqual(success(await run('E1 vocab', ['vocab'], offline)), VOCAB);
   assert.deepEqual(success(await run('E1 status', ['status'], offline)), {
     contract: 1, version: bundleVersion, catalog_version: catalogVersion, config_path: directory,
-    url_configured: false, service_origin: null, token_stored: false, service: null,
+    url_configured: false, service_origin: null, url_source: 'none', token_stored: false, service: null,
   });
   failure(await run('E1 reviews without URL', ['reviews', '--model', review.model_id], offline), 'service_not_configured');
   failure(await run('E1 submit without URL', submitFlags, offline), 'service_not_configured');
@@ -163,9 +163,37 @@ async function offlineChecks(catalogStub: boolean): Promise<void> {
   result('E1 vocab/status exit 0, reviews/submit exit 3, zero socket or DNS attempts', 'pass');
 }
 
+async function crashBoundary(): Promise<void> {
+  const preload = join(scratch, 'crash-control.mjs');
+  writeFileSync(preload, `
+    const failure = new Error('synthetic private dependency failure');
+    const trigger = () => {
+      if (process.env.SMOKE_CRASH === 'rejection') void Promise.reject(failure);
+      else throw failure;
+    };
+    const fallback = setTimeout(trigger, 1000);
+    process.on('newListener', name => {
+      if (name !== 'unhandledRejection') return;
+      clearTimeout(fallback);
+      setImmediate(trigger);
+    });
+  `);
+  for (const mode of ['mcp', 'serve']) {
+    for (const cause of ['exception', 'rejection']) {
+      const argv = mode === 'serve' ? [mode, '--port', '0', '--db', join(scratch, 'crash.sqlite')] : [mode];
+      const crash = await run(`${mode} ${cause}`, argv, { preload, env: { SMOKE_CRASH: cause } });
+      assert.equal(crash.code, 1);
+      const startup = mode === 'serve' ? "responseMode: 'json' drops mid-call notifications. subscriptions/listen streams are always served over SSE regardless; other notifications emitted before a result are dropped.\n" : '';
+      assert.equal(crash.stderr, startup + '{"error":"internal"}\n');
+      if (mode === 'mcp') assert.equal(crash.stdout, '');
+    }
+  }
+  result('serve and mcp process crashes emit one fixed error on stderr', 'pass');
+}
+
 async function refusals(): Promise<void> {
   failure(await run('config set without terminal', ['config', 'set', 'url', unusedOrigin], { offline: true }), 'interactive_required');
-  assert.deepEqual(success(await run('config did not change', ['config', 'show'], { offline: true })), { contract: 1, url: null });
+  assert.deepEqual(success(await run('config did not change', ['config', 'show'], { offline: true })), { contract: 1, url: null, url_source: 'none' });
   result('config set url without a terminal: exit 2 interactive_required', 'pass');
   writeConfig({ [marker]: true });
   failure(await run('unknown config key', ['config', 'show'], { offline: true }), 'invalid_request');
@@ -183,7 +211,7 @@ async function refusals(): Promise<void> {
   writeFileSync(join(project, 'wom', 'config.json'), JSON.stringify({ url: unusedOrigin }), { mode: 0o600 });
   assert.deepEqual(success(await run('no project or XDG settings read', ['config', 'show'], {
     offline: true, cwd: project, env: { XDG_CONFIG_HOME: project },
-  })), { contract: 1, url: null });
+  })), { contract: 1, url: null, url_source: 'none' });
 
   failure(await run('unknown Commander flag', ['whoami', `--${marker}`], { offline: true }), 'invalid_request');
   failure(await run('unknown Commander command', [marker], { offline: true }), 'invalid_request');
@@ -273,7 +301,7 @@ async function onlineChecks(catalogStub: boolean): Promise<void> {
       case 'POST /v1/reporters/me/token':
         assert.equal(req.headers.authorization, `Bearer ${activeToken}`);
         assert.deepEqual(await requestBody(req), {});
-        activeToken = `wom_${'B'.repeat(43)}`;
+        activeToken = `wom_${'b'.repeat(64)}`;
         return json(res, 200, { contract: 1, reporter_id: CANNED_REGISTERED.reporter_id, token: activeToken });
       case 'DELETE /v1/reporters/me':
         assert.equal(req.headers.authorization, `Bearer ${activeToken}`);
@@ -325,20 +353,33 @@ async function onlineChecks(catalogStub: boolean): Promise<void> {
   failure(await run('repeat registration', ['register'], { env }), 'already_registered');
   assert.deepEqual(success(await run('forced registration', ['register', '--force'], { env })), registration);
   writeConfig({ url: `${main}/` });
-  assert.deepEqual(success(await run('configured origin normalizes trailing slash', ['config', 'show'], { env: { WOM_URL: second } })), { contract: 1, url: main });
+  assert.deepEqual(success(await run('configured origin normalizes trailing slash', ['config', 'show'])), { contract: 1, url: main, url_source: 'config' });
   assert.deepEqual(success(await run('stored origin sends token', ['whoami'])), CANNED_REPORTER_VIEW);
   failure(await run('missing credentials for URL override', ['whoami', '--url', second]), 'auth_required');
   failure(await run('missing credentials for WOM_URL override', ['whoami'], { env: { WOM_URL: second } }), 'auth_required');
   assert.deepEqual(secondRequests, [], 'Missing credentials must stop authenticated calls locally');
   assert.deepEqual(success(await run('flag wins over WOM_URL', ['--url', main, 'whoami'], { env: { WOM_URL: second } })), CANNED_REPORTER_VIEW);
-  const secondStatus = success(await run('public status for URL override', ['--url', second, 'status'])) as { service: unknown };
-  assert.deepEqual(secondStatus.service, CANNED_STATUS);
-  assert.deepEqual(secondRequests, [{ path: '/v1/status', authorized: false }]);
+  for (const source of ['flag', 'env'] as const) {
+    const flags = source === 'flag' ? ['--url', second] : [];
+    const env = { WOM_URL: source === 'env' ? second : 'https://synthetic-origin.example' };
+    const status = success(await run('public status for URL override', [...flags, 'status'], { env }));
+    assert.deepEqual(status, {
+      contract: 1, version: bundleVersion, catalog_version: catalogVersion, config_path: directory,
+      url_configured: true, service_origin: null, url_source: source, token_stored: false, service: CANNED_STATUS,
+    });
+    const markerUrl = 'https://synthetic-origin.example';
+    const view = await run('config show hides URL override', [
+      ...(source === 'flag' ? ['--url', markerUrl] : []), 'config', 'show',
+    ], { env: { WOM_URL: markerUrl } });
+    assert.deepEqual(success(view), { contract: 1, url: null, url_source: source });
+    assert(!view.stdout.includes(markerUrl));
+  }
+  assert.deepEqual(secondRequests, Array.from({ length: 2 }, () => ({ path: '/v1/status', authorized: false })));
   result('origin isolation: public status sends no token, authenticated calls stop locally, and --url beats WOM_URL', 'pass');
 
   assert.deepEqual(success(await run('online status does not send token', ['status'])), {
     contract: 1, version: bundleVersion, catalog_version: catalogVersion, config_path: directory,
-    url_configured: true, service_origin: main, token_stored: true, service: CANNED_STATUS,
+    url_configured: true, service_origin: main, url_source: 'config', token_stored: true, service: CANNED_STATUS,
   });
   const rotated = await run('rotate token without printing it', ['token', 'rotate']);
   assert.deepEqual(success(rotated), { contract: 1, reporter_id: registration.reporter_id });
@@ -443,6 +484,7 @@ try {
   const catalogStub = catalogSource.startsWith('// Slice A replaces this foundation stub.');
   await offlineChecks(catalogStub);
   await refusals();
+  await crashBoundary();
   await onlineChecks(catalogStub);
   result('real serve /v1/status and /mcp, stdio MCP, durability, real-catalog smoke', 'skip', 'cross-slice scenarios E2/E3/E7/E8/E13/E14 are in the integrated E2E suite');
   process.stdout.write('Saved packages/cli/artifacts/smoke.jsonl\n');

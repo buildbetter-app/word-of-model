@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  BenchmarksOutput, CatalogVersion, DEFINITIONS, ENUMS, ErrorBody, EXIT_CODE, Health, IsoDate,
+  BenchmarksOutput, CatalogVersion, CliConfigView, CliStatus, DEFINITIONS, ENUMS, ErrorBody, EXIT_CODE, Health, IsoDate,
   JSONRPC_GATE_MESSAGES, JSONRPC_UNSUPPORTED_PROTOCOL_VERSION, LookupOutput, Month, OPERATION_SCHEMAS, PartialDate, ReporterDeleted,
   ReporterId, ReporterView, Registered, ReviewId, ReviewsOutput, Revision, SERVICE_NAME, SERVER_INSTRUCTIONS,
   ServiceUrl, Snapshot, StatusOutput, SubmitOutput, TOOLS, TokenRotated, URLS, Version, VOCAB, VocabOutput, REVIEWS_RESPONSE_MAX_BYTES,
@@ -190,6 +190,7 @@ function rpc(rpc: Record<string, unknown>, request: Record<string, unknown> | un
   if (Object.hasOwn(rpc, 'result')) {
     keys(rpc, ['jsonrpc', 'id', 'result']);
     assert(request);
+    assert.notEqual(rpc.id, null, 'A rejected request ID cannot accompany a result');
     assert.equal(rpc.id, request.id);
     rpcResult(rpc.result, request, step, ids);
     return;
@@ -197,6 +198,12 @@ function rpc(rpc: Record<string, unknown>, request: Record<string, unknown> | un
   keys(rpc, ['jsonrpc', 'id', 'error']);
   const error = object(rpc.error);
   keys(error, ['code', 'message'], ['data']);
+  if (step.surface === 'mcp_stdio' && request && typeof request.method === 'string' && Object.hasOwn(request, 'id') &&
+      !Number.isInteger(request.id) && !(typeof request.id === 'string' && /^[A-Za-z0-9._:-]{1,64}$/.test(request.id))) {
+    assert.equal(rpc.id, null);
+    assert.deepEqual(error, { code: -32600, message: JSONRPC_GATE_MESSAGES.invalid_request });
+    return;
+  }
   if (error.code === -32022) return assert.deepEqual(error, JSONRPC_UNSUPPORTED_PROTOCOL_VERSION);
   assert(!Object.hasOwn(error, 'data'), 'SDK error data must not escape');
   if (error.code === -32601) assert.equal(error.message, JSONRPC_GATE_MESSAGES.method_not_found);
@@ -309,20 +316,16 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
       break;
     case 'status': {
       const value = view();
-      keys(value, ['contract', 'version', 'catalog_version', 'config_path', 'url_configured', 'service_origin', 'token_stored', 'service']);
-      contract();
-      assert(Version.safeParse(value.version).success && CatalogVersion.safeParse(value.catalog_version).success);
-      assert(typeof value.config_path === 'string'); // Local-only exemption.
-      assert(value.service_origin === null || ServiceUrl.safeParse(value.service_origin).success);
-      assert(typeof value.url_configured === 'boolean' && typeof value.token_stored === 'boolean');
-      if (value.service !== null) data(StatusOutput, value.service, ids);
+      assert(typeof value.config_path === 'string');
+      // The path is local; artifact redaction substitutes its private root.
+      const config_path = value.config_path.replace(/^<(?:home|temp|worktree|E[0-9]+-tmp|harness-tmp)>/, '/synthetic');
+      const status = CliStatus.parse({ ...value, config_path });
+      if (status.service !== null) data(StatusOutput, status.service, ids);
       break;
     }
     case 'config':
       assert.equal(argv[1], 'show');
-      keys(view(), ['contract', 'url']);
-      contract();
-      assert(view().url === null || ServiceUrl.safeParse(view().url).success);
+      assert(CliConfigView.safeParse(raw).success);
       break;
     default: assert.fail('Unexpected CLI success command');
   }
@@ -337,7 +340,8 @@ function serviceLog(text: string): void {
   for (const line of text.split('\n').filter(Boolean)) {
     if (line === sdkWarning) continue;
     const data = object(JSON.parse(line));
-    if (data.event === 'listening') {
+    if (data.event === 'http_framing_rejected') keys(data, ['event']);
+    else if (data.event === 'listening') {
       keys(data, ['event', 'host', 'port']);
       assert.equal(data.host, '127.0.0.1');
       assert(Number.isInteger(data.port) && (data.port as number) >= 1 && (data.port as number) <= 65_535);

@@ -42,7 +42,9 @@ const sha = (file: string) => existsSync(file) ? createHash('sha256').update(rea
 export class Transcript {
   readonly dir: string;
   private seq = 0;
-  private readonly redactPaths = new Map<string, string>();
+  private readonly redactions = new Map<string, string>();
+  private readonly unmaskedSteps: SavedStep[] = [];
+  private readonly unmaskedServiceLogs: string[] = [];
 
   constructor(directory?: string) {
     const time = new Date().toISOString().replace(/:/g, '');
@@ -62,31 +64,47 @@ export class Transcript {
   }
 
   redactPath(from: string, to: string): void {
-    if (from.length > 1) this.redactPaths.set(from, to);
+    if (from.length > 1) this.redactions.set(from, to);
+  }
+
+  redactSecret(value: string): void {
+    this.redactions.set(value, `${value.slice(0, 4)}***`);
+  }
+
+  rawCanarySteps(scenario: 'E10' | 'E11'): SavedStep[] {
+    return this.unmaskedSteps.filter(step => step.scenario === scenario);
+  }
+
+  rawServiceLogs(): readonly string[] {
+    return this.unmaskedServiceLogs;
   }
 
   private mask(text: string): string {
-    for (const [path, replacement] of [...this.redactPaths].sort(([a], [b]) => b.length - a.length)) {
+    for (const [path, replacement] of [...this.redactions].sort(([a], [b]) => b.length - a.length)) {
       text = text.replaceAll(path, replacement);
       // The same path may occur in a serialized request body or stack trace.
       text = text.replaceAll(JSON.stringify(path).slice(1, -1), replacement);
     }
-    return text.replace(/wom_[A-Za-z0-9_-]{43}/g, 'wom_***').replace(/inv_[A-Za-z0-9_-]{22}/g, 'inv_***');
+    return text;
   }
 
   record: Trace = (step) => {
-    const seq = ++this.seq;
-    const jsonl = this.mask(JSON.stringify({ seq, ...step }));
+    const saved = { seq: ++this.seq, ...step };
+    const raw = JSON.stringify(saved);
+    if (step.scenario === 'E10' || step.scenario === 'E11') this.unmaskedSteps.push(JSON.parse(raw) as SavedStep);
+    const jsonl = this.mask(raw);
     appendFileSync(join(this.dir, 'transcript.jsonl'), `${jsonl}\n`);
     const pretty = JSON.stringify(JSON.parse(jsonl), null, 2);
     // An indented code block cannot be closed by text in an observed response.
     const block = pretty.split('\n').map((line) => `    ${line}`).join('\n');
-    appendFileSync(join(this.dir, 'transcript.md'), `\n## ${seq} · ${step.scenario} · ${step.surface}\n\n${block}\n`);
+    appendFileSync(join(this.dir, 'transcript.md'), `\n## ${saved.seq} · ${step.scenario} · ${step.surface}\n\n${block}\n`);
   };
 
   serviceLog(stdout: string, stderr: string): void {
     for (const text of [stdout, stderr]) {
-      if (text) appendFileSync(join(this.dir, 'service.log'), this.mask(text.endsWith('\n') ? text : `${text}\n`));
+      if (!text) continue;
+      this.unmaskedServiceLogs.push(text);
+      appendFileSync(join(this.dir, 'service.log'), this.mask(text.endsWith('\n') ? text : `${text}\n`));
     }
   }
 

@@ -56,7 +56,7 @@ export async function e1(box: Sandbox): Promise<void> {
   assert.equal(status.token_stored, false);
   assert.equal(status.service, null);
   assert.equal(status.catalog_version, FIXTURE_SNAPSHOT.catalog_version);
-  assert.deepEqual(cliValue(await run('config', 'show')), { contract: 1, url: null });
+  assert.deepEqual(cliValue(await run('config', 'show')), { contract: 1, url: null, url_source: 'none' });
   cliError(await run('reviews', '--model', MODEL), 'service_not_configured');
   cliError(await run('submit', ...FULL_FLAGS), 'service_not_configured');
   assert.equal(readFileSync(attempts, 'utf8'), '', 'Offline commands must not attempt networking');

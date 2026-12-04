@@ -123,7 +123,7 @@ export class Child {
   }
 }
 
-type CliOptions = { persona?: Persona; stdin?: string; env?: Env; preload?: string };
+type CliOptions = { persona?: Persona; stdin?: string; env?: Env; preload?: string; beforeRecord?: (reply: CliReply) => void };
 
 export async function cli(box: Sandbox, argv: readonly string[], options: CliOptions = {}): Promise<CliReply> {
   const home = box.home(options.persona);
@@ -146,6 +146,7 @@ export async function cli(box: Sandbox, argv: readonly string[], options: CliOpt
   return result;
 
   function record(response: CliReply): void {
+    options.beforeRecord?.(response);
     box.transcript.record({
       scenario: box.scenario, surface: argv[0] === 'admin' ? 'admin' : 'cli', request: { argv, stdin: options.stdin },
       response, ms: elapsed(start), exit_code: response.exit_code,

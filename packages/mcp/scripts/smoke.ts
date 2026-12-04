@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { mkdir, mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -136,6 +139,57 @@ async function runStdio(record: RecordStep, session: Session) {
   }
 }
 
+async function checkStdioBoundary(record: RecordStep, era: Era): Promise<void> {
+  const home = await mkdtemp(join(tmpdir(), 'wom-mcp-boundary-'));
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'stdio-fixture'], {
+    cwd: home, env: { HOME: home },
+  });
+  const stopped = once(child, 'close');
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (text: string) => { stderr += text; });
+  const timeout = setTimeout(() => child.kill(), HTTP_TIMEOUT_MS).unref();
+  async function check(id: unknown, method: string, params: object, expected: object) {
+    const request = { jsonrpc: '2.0', id, method, params };
+    assert(child.stdin.write(JSON.stringify(request) + '\n'));
+    const line = await lines.next();
+    assert(!line.done, 'Missing fixed stdio reply');
+    const response: unknown = JSON.parse(line.value);
+    await record({ surface: 'mcp_stdio', case: 'protocol boundary', request, response });
+    assert.deepEqual(response, expected);
+    noCanary(response);
+  }
+  try {
+    const error = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } });
+    const clientInfo = { name: 'wom-smoke', version: VERSION };
+    for (const key of ['experimental', 'extensions']) {
+      const capabilities = { [key]: { [CANARY]: 'not-an-object' } };
+      if (era === 'legacy') {
+        await check(1, 'initialize', { protocolVersion: '2025-11-25', capabilities, clientInfo }, error(1, -32603, 'internal'));
+      } else {
+        await check(2, 'server/discover', { _meta: {
+          'io.modelcontextprotocol/protocolVersion': MODERN,
+          'io.modelcontextprotocol/clientCapabilities': capabilities,
+          'io.modelcontextprotocol/clientInfo': clientInfo,
+        } }, error(2, -32602, 'invalid_request'));
+      }
+    }
+    for (const id of [CANARY, 'a'.repeat(5_000), SAFE_CANARY + '\u001b]0;test\u0007', null, 1.5, false, {}, []]) {
+      await check(id, 'ping', {}, error(null, -32600, 'invalid_request'));
+    }
+    child.stdin.end();
+    assert.deepEqual(await stopped, [0, null]);
+    assert.equal(stderr, '');
+    console.log(`PASS stdio/${era} capability diagnostics and invalid IDs use fixed replies`);
+  } finally {
+    clearTimeout(timeout);
+    child.stdin.end();
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await stopped;
+    await rm(home, { recursive: true, force: true });
+  }
+}
+
 async function smoke() {
   await mkdir(new URL('../artifacts/', import.meta.url), { recursive: true });
   const transcript = await open(new URL('../artifacts/smoke.jsonl', import.meta.url), 'w');
@@ -145,6 +199,7 @@ async function smoke() {
     for (const era of ['legacy', 'modern'] as const) await runStdio(record, { surface: 'mcp_stdio', era });
     await runStdio(record, { surface: 'mcp_stdio', era: 'legacy', offline: true });
     await runStdio(record, { surface: 'mcp_stdio', era: 'modern', readOnly: true });
+    for (const era of ['legacy', 'modern'] as const) await checkStdioBoundary(record, era);
     const listener = await listenForSmoke();
     try {
       for (const era of ['legacy', 'modern'] as const) {

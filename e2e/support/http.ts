@@ -4,7 +4,7 @@ import { elapsed, WAIT_MS } from './process.ts';
 import type { Sandbox } from './process.ts';
 import type { Headers, Reply, Wire } from './transcript.ts';
 
-export type HttpOptions = { method?: string; headers?: Headers; json?: unknown; raw?: string; signal?: AbortSignal };
+export type HttpOptions = { method?: string; headers?: Headers; json?: unknown; raw?: string; signal?: AbortSignal; beforeRecord?: (reply: Reply) => void };
 
 export function bearer(token: string): Headers { return { authorization: `Bearer ${token}` }; }
 
@@ -40,6 +40,7 @@ export async function http(box: Sandbox, origin: URL, path: string, options: Htt
     req.on('error', reject);
     req.end(hasBody ? body : undefined);
   });
+  options.beforeRecord?.(response);
   box.transcript.record({
     scenario: box.scenario, surface: destination.pathname === '/mcp' ? 'mcp_http' : 'http',
     request: wire, response, status: response.status, ms: elapsed(start),

@@ -4,7 +4,7 @@ import {
   BenchmarksOutput, IdempotencyKey, IsoDate, LookupOutput, MAX_REVISIONS, Registered, ReporterDeleted, ReporterToken,
   ReporterView, REVIEWS_CACHE_MAX_ENTRIES, ReviewInput, ReviewsOutput, SERVICE_NAME, Snapshot, StatusOutput,
   SubmitOutput, TokenRotated, TRUSTED_REVIEWS_PER_DAY, UPDATE_WINDOW_DAYS, Version, WomError,
-  parseInput, parseOutput, toWomError,
+  parseInput, parseOutput, priorStoredId, toWomError,
 } from '@wom/contract';
 import type {
   AuthState, Backend, Caller, HarnessId, Identity, ModelId, RegisterInput, ReviewsInput, Stratum,
@@ -199,10 +199,16 @@ function implementation({ catalog, store, config, version, now = () => new Date(
             catalog_version: catalog.version, client_catalog_version: null,
           }),
         });
-        if (idemHash !== null) {
-          const previous = store.findIdempotentReview(reporter.id, idemHash);
+        if (key?.success && idemHash !== null) {
+          const priorId = priorStoredId(reporter.id);
+          const previous = store.findIdempotentReview(reporter.id, idemHash) ??
+            (priorId === undefined ? undefined : store.findIdempotentReview(reporter.id, sha256(`${priorId}:${key.data}`)));
           if (previous !== undefined) {
-            if (previous.body_hash !== hash) throw new WomError('idempotency_conflict');
+            const oldReview = input.review_id === undefined ? undefined : priorStoredId(input.review_id);
+            if (previous.body_hash !== hash &&
+                (oldReview === undefined || previous.body_hash !== bodyHash({ ...input, review_id: oldReview }))) {
+              throw new WomError('idempotency_conflict');
+            }
             return result(previous, false);
           }
         }
@@ -232,7 +238,8 @@ function implementation({ catalog, store, config, version, now = () => new Date(
       const token = ReporterToken.safeParse(/^Bearer +(\S+)$/i.exec(authorizationHeader)?.[1]);
       if (!token.success) return { caller: null, auth: 'invalid' };
       return checked(() => {
-        const row = store.reporterForToken(sha256(token.data));
+        const legacyToken = `wom_${Buffer.from(token.data.slice(4), 'hex').toString('base64url')}`;
+        const row = store.reporterForToken(sha256(token.data)) ?? store.reporterForToken(sha256(legacyToken));
         if (row === undefined) return { caller: null, auth: 'invalid' };
         if (row.revoked !== 0) return { caller: null, auth: 'revoked' };
         return { caller: { reporter_id: row.id, identity: row.identity, stratum: stratum(row.identity), group: row.group_slug }, auth: 'valid' };

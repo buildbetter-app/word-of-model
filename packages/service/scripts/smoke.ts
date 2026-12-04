@@ -10,7 +10,7 @@ import {
 } from '@wom/contract';
 import type { ReviewInput } from '@wom/contract';
 import { CANNED_BENCHMARKS, CANNED_LOOKUP, CANNED_STATUS, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
-import { admin, openStore } from '../src/index.ts';
+import { admin, listen, loadServiceConfig, openStore } from '../src/index.ts';
 import type { Store } from '../src/index.ts';
 import { PrefixLimit } from '../src/limits.ts';
 import { CLOCK, DAY, error, note, redact, transcript, withService } from './smoke-http.ts';
@@ -123,9 +123,9 @@ async function launch(db: string): Promise<void> {
       reviews: '0', own_reviews: null, stats: null,
     });
     assert.deepEqual(empty.breakdown, []);
-    assert.deepEqual(sql(db, "SELECT value FROM meta WHERE key = 'schema_version'"), [{ value: '2' }]);
+    assert.deepEqual(sql(db, "SELECT value FROM meta WHERE key = 'schema_version'"), [{ value: '3' }]);
     assert.deepEqual(sql(db, 'PRAGMA journal_mode'), [{ journal_mode: 'wal' }]);
-    note('E3', 'listening first; SQLite WAL migrations 001–002, fixture, vocab ETags and empty launch verified');
+    note('E3', 'listening first; SQLite WAL migrations 001–003, fixture, vocab ETags and empty launch verified');
   });
 }
 
@@ -448,13 +448,13 @@ async function breakdownCutoff(path: string): Promise<void> {
   try {
     seed.prepare(`WITH RECURSIVE rows(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM rows WHERE i < 5561)
       INSERT INTO reporters (id, token_hash, identity, group_slug, created_on)
-      SELECT printf('rep_%020d', i), printf('%064x', i), 'invite',
+      SELECT printf('rep_%032x', i), printf('%064x', i), 'invite',
         CASE WHEN i <= 5555 OR i = 5561 THEN 'same-team' ELSE 'fixture-' || i END, ? FROM rows`).run(DAY);
     const seedReviews = (selection: string) => seed.exec(`
       INSERT INTO reviews (id, reporter_id, body_hash, model_id, harness_id, effort, task_type, task_size,
         finished, checks, first_pass, review_rounds, retries, redone_by_other, merge_state, failure_modes,
         infra_only, created_on, updated_on)
-      SELECT printf('rev_%020d', rowid * 10 + e), id, token_hash, 'alpha/one-1', harness, effort, 'fix_bug', 's',
+      SELECT printf('rev_%032x', rowid * 10 + e), id, token_hash, 'alpha/one-1', harness, effort, 'fix_bug', 's',
         'full', 1, 1, 0, 0, 0, 'merged', 0, 0, created_on, created_on
       FROM (${selection})`);
     seedReviews(`SELECT p.rowid, p.*, 'direct-api' AS harness, v.e, v.effort
@@ -574,6 +574,25 @@ async function httpEdges(db: string, proxyDb: string): Promise<void> {
   }, { env: { WOM_TRUSTED_PROXY_HOPS: '2' } });
 }
 
+async function responseWriteFailure(db: string): Promise<void> {
+  const listener = await listen({
+    config: loadServiceConfig({}, { host: '127.0.0.1', port: 0, db }),
+    app: { fetch: () => new Response(new ReadableStream({
+      start(controller) { controller.error(new Error('synthetic-dependency-diagnostic')); },
+    })) },
+  });
+  try {
+    const response = await fetch(`http://127.0.0.1:${listener.port}/healthz`);
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.get('wom-contract'), '1');
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+    assert.equal(await response.text(), '{"error":"internal"}');
+    note('E9', 'Response stream failure returned the fixed 500 ErrorBody');
+  } finally {
+    await listener.close();
+  }
+}
+
 function authOverflow(): void {
   const now = Date.parse(CLOCK);
   const failures = new PrefixLimit(2, 3_600_000, 'block-new');
@@ -611,6 +630,7 @@ try {
   await breakdownCutoff(db('cutoff'));
   await httpEdges(db('edges'), db('proxy'));
   authOverflow();
+  await responseWriteFailure(db('unopened'));
   const store = openStore(db('weights'));
   try { await admin.backup(store, db('backup')); } finally { store.close(); }
   assert.deepEqual(sql(db('backup'), 'SELECT count(*) AS n FROM reviews'), sql(db('weights'), 'SELECT count(*) AS n FROM reviews'));

@@ -31,6 +31,8 @@ try {
   const server = await service(box);
   assert.deepEqual(httpValue(await http(box, server.origin, '/healthz'), 200, Health), { ok: true });
   const invite = `inv_${'A'.repeat(22)}`;
+  trace.redactSecret(invite);
+  trace.redactSecret(CANNED_REGISTERED.token);
   const recorded = await http(box, server.origin, '/v1/reporters', { method: 'POST', json: { invite_code: invite } });
   assert.equal(recorded.status, 201);
   assert.equal(JSON.parse(recorded.body).token, CANNED_REGISTERED.token);

@@ -47,9 +47,9 @@ const sourceTerminalBench = need(FIXTURE_SNAPSHOT.sources[2]);
 
 // Synthetic values in the shape of server-minted ones. They are assembled here
 // so that no token-shaped literal sits in the source.
-const SYNTHETIC_REPORTER_ID = `rep_${'0'.repeat(20)}`;
-const SYNTHETIC_REVIEW_ID = `rev_${'0'.repeat(20)}`;
-const SYNTHETIC_TOKEN = `wom_${'A'.repeat(43)}`;
+const SYNTHETIC_REPORTER_ID = `rep_${'0'.repeat(32)}`;
+const SYNTHETIC_REVIEW_ID = `rev_${'0'.repeat(32)}`;
+const SYNTHETIC_TOKEN = `wom_${'a'.repeat(64)}`;
 
 /** `lookup` of `one-1` against the fixture: resolved, by normalised name. */
 export const CANNED_LOOKUP: LookupOutput = {

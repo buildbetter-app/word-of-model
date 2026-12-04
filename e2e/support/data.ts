@@ -100,6 +100,7 @@ export async function registerCli(box: Sandbox, server: ServiceProcess, invite?:
   const output = object(cliValue(response));
   assert(!Object.hasOwn(output, 'token'), 'register must never print a token');
   const stored = credentials(persona, server.origin);
+  box.transcript.redactSecret(stored.token);
   assert.equal(output.reporter_id, stored.reporter_id);
   const registered = Registered.parse({ ...output, token: stored.token });
   assert.equal(registered.identity, invite ? 'invite' : 'anonymous');
@@ -108,7 +109,12 @@ export async function registerCli(box: Sandbox, server: ServiceProcess, invite?:
 }
 
 export async function registerHttp(box: Sandbox, server: ServiceProcess): Promise<Registered> {
-  const response = await http(box, server.origin, '/v1/reporters', { method: 'POST', json: {} });
+  const response = await http(box, server.origin, '/v1/reporters', {
+    method: 'POST', json: {},
+    beforeRecord: reply => {
+      if (reply.status === 201) box.transcript.redactSecret(httpValue(reply, 201, Registered).token);
+    },
+  });
   assert.equal(response.headers['cache-control'], 'no-store');
   return httpValue(response, 201, Registered);
 }
@@ -116,7 +122,11 @@ export async function registerHttp(box: Sandbox, server: ServiceProcess): Promis
 export const admin = (box: Sandbox, db: string, ...argv: string[]) => cli(box, ['admin', '--db', db, ...argv]);
 
 export async function invite(box: Sandbox, server: ServiceProcess, group: string, uses: number): Promise<string> {
-  const value = object(cliValue(await admin(box, server.db, 'invite', 'create', '--group', group, '--uses', String(uses))));
+  const value = object(cliValue(await cli(box, ['admin', '--db', server.db, 'invite', 'create', '--group', group, '--uses', String(uses)], {
+    beforeRecord: reply => {
+      if (reply.exit_code === 0) box.transcript.redactSecret(InviteCode.parse(object(cliValue(reply)).invite_code));
+    },
+  })));
   const code = InviteCode.parse(value.invite_code);
   assert.deepEqual(value, { invite_code: code, group, uses });
   return code;

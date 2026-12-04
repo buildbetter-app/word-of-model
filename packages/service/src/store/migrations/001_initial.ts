@@ -1,11 +1,5 @@
 // Generated with the v1 contract enum lists. Keep the literals frozen when the contract evolves.
-export const initial = `
-CREATE TABLE meta (
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL
-) STRICT;
-
-CREATE TABLE reporters (
+export const reportersTable = `CREATE TABLE reporters (
   id          TEXT PRIMARY KEY CHECK (length(id) = 24 AND id GLOB 'rep_*'),
   token_hash  TEXT NOT NULL UNIQUE CHECK (length(token_hash) = 64),
   identity    TEXT NOT NULL CHECK (identity IN ('anonymous', 'invite', 'github')),
@@ -13,16 +7,9 @@ CREATE TABLE reporters (
                           (length(group_slug) BETWEEN 1 AND 32 AND group_slug NOT GLOB '*[^a-z0-9-]*')),
   revoked     INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
   created_on  TEXT NOT NULL CHECK (length(created_on) = 10)
-) STRICT;
+) STRICT;`;
 
-CREATE TABLE invites (
-  code_hash   TEXT PRIMARY KEY CHECK (length(code_hash) = 64),
-  group_slug  TEXT NOT NULL CHECK (length(group_slug) BETWEEN 1 AND 32 AND group_slug NOT GLOB '*[^a-z0-9-]*'),
-  uses_left   INTEGER NOT NULL CHECK (uses_left >= 0),
-  created_on  TEXT NOT NULL CHECK (length(created_on) = 10)
-) STRICT;
-
-CREATE TABLE reviews (
+export const reviewsTable = `CREATE TABLE reviews (
   id              TEXT PRIMARY KEY CHECK (length(id) = 24 AND id GLOB 'rev_*'),
   reporter_id     TEXT NOT NULL REFERENCES reporters(id) ON DELETE CASCADE,
   revision        INTEGER NOT NULL DEFAULT 1 CHECK (revision BETWEEN 1 AND 5),
@@ -45,11 +32,30 @@ CREATE TABLE reviews (
   created_on      TEXT NOT NULL CHECK (length(created_on) = 10),
   updated_on      TEXT NOT NULL CHECK (length(updated_on) = 10),
   UNIQUE (reporter_id, idem_hash)
+) STRICT;`;
+
+export const reviewIndexes = `CREATE INDEX reviews_by_model    ON reviews (model_id, created_on);
+CREATE INDEX reviews_by_harness  ON reviews (harness_id, created_on);
+CREATE INDEX reviews_by_reporter ON reviews (reporter_id, created_on);`;
+
+export const initial = `
+CREATE TABLE meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 ) STRICT;
 
-CREATE INDEX reviews_by_model    ON reviews (model_id, created_on);
-CREATE INDEX reviews_by_harness  ON reviews (harness_id, created_on);
-CREATE INDEX reviews_by_reporter ON reviews (reporter_id, created_on);
+${reportersTable}
+
+CREATE TABLE invites (
+  code_hash   TEXT PRIMARY KEY CHECK (length(code_hash) = 64),
+  group_slug  TEXT NOT NULL CHECK (length(group_slug) BETWEEN 1 AND 32 AND group_slug NOT GLOB '*[^a-z0-9-]*'),
+  uses_left   INTEGER NOT NULL CHECK (uses_left >= 0),
+  created_on  TEXT NOT NULL CHECK (length(created_on) = 10)
+) STRICT;
+
+${reviewsTable}
+
+${reviewIndexes}
 
 CREATE TABLE daily_counters (
   day     TEXT NOT NULL CHECK (length(day) = 10),

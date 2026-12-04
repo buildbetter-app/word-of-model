@@ -100,12 +100,34 @@ export async function e9(box: Sandbox): Promise<void> {
     socket.once('error', reject);
     socket.once('connect', () => socket.write(request));
   });
-  const framing = await raw('GET /v1/status HTTP/1.1\r\nConnection: close\r\n\r\n');
-  const rejected = /^HTTP\/1\.1 400 Bad Request\r\nConnection: close\r\nDate: ([^\r\n]+)\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n$/.exec(framing);
-  assert(rejected?.[1] && new Date(rejected[1]).toUTCString() === rejected[1], 'Expected the fixed Node 400 with an empty body');
-  assert.equal(serviceRequests(server.child).length, beforeFraming, 'Node rejects missing Host before application routing');
-  const timeout = await raw('GET /healthz HTTP/1.1\r\nHo');
-  assert.match(timeout, /^HTTP\/1\.1 408 Request Timeout\r\n/);
+  const body = '{"error":"invalid_request"}';
+  const expected = [
+    'HTTP/1.1 400 Bad Request', 'Content-Type: application/json; charset=utf-8',
+    'X-Content-Type-Options: nosniff', 'Wom-Contract: 1', 'Cache-Control: no-store',
+    'Connection: close', `Content-Length: ${Buffer.byteLength(body)}`, '', body,
+  ].join('\r\n');
+  const probes = [
+    'GET /v1/status HTTP/1.1\r\nConnection: close\r\n\r\n',
+    'GET /v1\\synthetic-marker HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\n\r\n',
+    'OPTIONS * HTTP/1.1\r\nHost: localhost\r\n\r\n',
+    'GET http://synthetic.example/status HTTP/1.1\r\nHost: localhost\r\n\r\n',
+    'GET /healthz HTTP/1.1\r\nHost: localhost\r\nExpect: synthetic-marker\r\n\r\n',
+    'SYNTHETIC /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n',
+    `GET /healthz HTTP/1.1\r\nHost: localhost\r\nX-Long: ${'a'.repeat(20_000)}\r\n\r\n`,
+    'GET /healthz HTTP/1.1\r\nHo',
+  ];
+  for (const request of probes) assert.equal(await raw(request), expected);
+  await until(() => serviceRequests(server.child).length === beforeFraming + probes.length ? true : undefined,
+    'All rejected frames must have one fixed log line');
+  assert.deepEqual(serviceRequests(server.child).slice(beforeFraming), probes.map(() => ({ event: 'http_framing_rejected' })));
+  const continued = await raw('GET /healthz HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n');
+  assert(continued.startsWith('HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n'));
+  assert(continued.endsWith('{"ok":true}'));
+  const largeChunk = 'a'.repeat(17 * 1024);
+  const chunked = await raw('POST /v1/reviews HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n' +
+    `Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n${largeChunk.length.toString(16)}\r\n${largeChunk}\r\n0\r\n\r\n`);
+  assert(chunked.startsWith('HTTP/1.1 413 Payload Too Large\r\n'));
+  assert(chunked.includes('{"error":"too_large"}'));
   const origin = 'https://evil.example';
   const spoof = 'foreign.example';
   httpError(await http(box, server.origin, '/mcp', { method: 'POST', headers: { origin }, json: {

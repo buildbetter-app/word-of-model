@@ -27,7 +27,7 @@ function fixtureContext(value: string | string[] | undefined): RequestContext {
     return {
       auth: 'valid',
       caller: {
-        reporter_id: `rep_${(value === 'anonymous' ? 'a' : 'b').repeat(20)}`,
+        reporter_id: `rep_${(value === 'anonymous' ? 'a' : 'b').repeat(32)}`,
         identity: value === 'anonymous' ? 'anonymous' : 'invite',
         stratum: value,
         group: null,

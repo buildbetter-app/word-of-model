@@ -110,8 +110,8 @@ function json(c: Ctx): unknown {
 
 function hostHeader(c: Ctx): string | undefined {
   if (c.env?.incoming === undefined) return c.req.header('host');
-  // The listener supplies a safe authority to the adapter if needed. Validate
-  // the actual Host (including multiplicity), not the adapter's URL authority.
+  // The listener uses a fixed URL authority. Validate the original header
+  // and reject duplicate Host fields.
   const hosts = c.env.incoming.headersDistinct.host;
   return hosts?.length === 1 ? hosts[0] : undefined;
 }

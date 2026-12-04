@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { test } from 'node:test';
+import { checkCanaryControls } from '../support/canary-controls.ts';
 import { walkTranscript } from '../support/leaf-walk.ts';
 import { Sandbox } from '../support/process.ts';
 import { FIXTURE_BUNDLE, REAL_BUNDLE, Transcript } from '../support/transcript.ts';
@@ -52,6 +53,7 @@ await test('Word of Model from the built bundles', async (t) => {
   // Run last so that the walk covers durability and the real-catalog smoke too.
   await t.test('E12 string leaves in the saved artifact', () => {
     results.E12 = 'failed';
+    checkCanaryControls();
     walkTranscript(transcript);
     results.E12 = 'passed';
   });

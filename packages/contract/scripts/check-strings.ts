@@ -1,28 +1,14 @@
 // `pnpm check:strings` (docs/spec.md section 3.12).
 //
-// Rule 1. The zod string factory may be called in one file only,
-// packages/contract/src/grammar.ts. Every other source file in the repository is
-// scanned for a call to it.
-//
-// Rule 2. Every schema exported by @wom/contract is walked. The walk fails on
-// anything that could hold free text or unknown keys: the any and unknown
-// schemas, an object that is not strict (a stripping object, a loose object, a
-// catchall, a passthrough), a loose record or record without enum keys, and a
-// string schema without a pattern anchored at both ends. It also fails closed:
-// a schema kind that is not on the list below is a violation, so an opaque kind
-// (custom, lazy, transform and the like) cannot slip in unseen.
-//
-// The specification allows two exemptions by name, the values of
-// `VocabOutput.definitions` and `VocabOutput.review_schema`. This contract needs
-// neither: `VocabOutput` compares both against contract constants literally, so
-// the walk has no exemption at all.
-//
-// Exit code 0 when both rules hold, 1 otherwise. Violations are printed as
-// repository-relative paths and schema paths; file contents are never printed.
+// Inspect value imports and walk every exported contract schema. Fail closed on
+// unknown schema kinds, permissive keys, unbounded strings and prose probes.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as ts from 'typescript/unstable/ast';
+import { API } from 'typescript/unstable/sync';
 
 import * as contractExports from '../src/index.ts';
 import * as fixtureExports from '../src/fixtures/index.ts';
@@ -33,21 +19,36 @@ const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 // Rule 1
 // ---------------------------------------------------------------------------
 
-const GRAMMAR_FILE = 'packages/contract/src/grammar.ts';
 const SOURCE_EXTENSIONS = ['.ts', '.mts', '.cts', '.tsx', '.js', '.mjs', '.cjs'];
 const SKIPPED_DIRECTORIES = new Set(['node_modules', '.git', 'dist', '.cache', 'coverage', 'artifacts']);
+const VALUE_IMPORT_DIRECTORIES = ['packages/contract/src/', 'packages/ingest/src/'];
 
-// The patterns are assembled from parts so that this file does not contain the
-// text it searches for.
-const FACTORY = 'string';
-// White space, including a line break, may sit between the parts of a call, so
-// each file is searched as a whole and not line by line.
-const FORBIDDEN_CALLS: readonly RegExp[] = [
-  // The factory called on the zod namespace, with or without `coerce`.
-  new RegExp(`\\bz\\s*\\.\\s*(coerce\\s*\\.\\s*)?${FACTORY}\\s*\\(`, 'g'),
-  // The factory imported by name from zod.
-  new RegExp(`import\\s*(type\\s*)?\\{[^}]*\\b${FACTORY}\\b[^}]*\\}\\s*from\\s*['"]zod`, 'g'),
-];
+function zodModule(node: ts.Node | undefined): boolean {
+  return node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && /^zod(?:\/|$)/.test(node.text);
+}
+
+function importsZod(node: ts.Node): boolean {
+  if (ts.isImportDeclaration(node)) {
+    if (!zodModule(node.moduleSpecifier)) return false;
+    const clause = node.importClause;
+    if (clause === undefined) return true;
+    if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return false;
+    const bindings = clause.namedBindings;
+    return clause.name !== undefined || bindings === undefined || ts.isNamespaceImport(bindings) ||
+      bindings.elements.length === 0 || bindings.elements.some(element => !element.isTypeOnly);
+  }
+  if (ts.isExportDeclaration(node)) {
+    if (!zodModule(node.moduleSpecifier) || node.isTypeOnly) return false;
+    const clause = node.exportClause;
+    return clause === undefined || ts.isNamespaceExport(clause) || clause.elements.length === 0 ||
+      clause.elements.some(element => !element.isTypeOnly);
+  }
+  if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+    return !node.isTypeOnly && zodModule(node.moduleReference.expression);
+  }
+  return ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+    (ts.isIdentifier(node.expression) && node.expression.text === 'require')) && zodModule(node.arguments[0]);
+}
 
 function sourceFiles(directory: string, found: string[] = []): string[] {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -61,19 +62,36 @@ function sourceFiles(directory: string, found: string[] = []): string[] {
   return found;
 }
 
-function checkFactoryCalls(): { scanned: number; violations: string[] } {
+function checkImports(): { scanned: number; violations: string[] } {
   const violations: string[] = [];
   const files = sourceFiles(ROOT);
-  for (const file of files) {
-    const name = relative(ROOT, file).split(sep).join('/');
-    if (name === GRAMMAR_FILE) continue;
-    const text = readFileSync(file, 'utf8');
-    for (const pattern of FORBIDDEN_CALLS) {
-      for (const match of text.matchAll(pattern)) {
-        const line = text.slice(0, match.index).split('\n').length;
-        violations.push(`${name}:${line}: a string schema is created outside ${GRAMMAR_FILE}`);
+  const directory = mkdtempSync(join(tmpdir(), 'wom-string-check-'));
+  const api = new API();
+  try {
+    const config = join(directory, 'tsconfig.json');
+    writeFileSync(config, JSON.stringify({ files, compilerOptions: { allowJs: true, noEmit: true, noResolve: true } }));
+    using snapshot = api.updateSnapshot({ openProjects: [config] });
+    const program = snapshot.getProject(config)?.program;
+    for (const file of files) {
+      const name = relative(ROOT, file).split(sep).join('/');
+      if (VALUE_IMPORT_DIRECTORIES.some(prefix => name.startsWith(prefix))) continue;
+      const source = program?.getSourceFile(file);
+      if (source === undefined) {
+        violations.push(`${name}: could not inspect source imports`);
+        continue;
       }
+      const visit = (node: ts.Node): void => {
+        if (importsZod(node)) {
+          const line = source.text.slice(0, node.getStart(source)).split('\n').length;
+          violations.push(`${name}:${line}: zod value import outside contract or ingest source`);
+        }
+        node.forEachChild(visit);
+      };
+      visit(source);
     }
+  } finally {
+    api.close();
+    rmSync(directory, { recursive: true, force: true });
   }
   return { scanned: files.length, violations };
 }
@@ -83,7 +101,14 @@ function checkFactoryCalls(): { scanned: number; violations: string[] } {
 // ---------------------------------------------------------------------------
 
 type Def = { type?: unknown; [key: string]: unknown };
-type SchemaLike = { _zod: { def: Def } };
+type SchemaLike = { _zod: { def: Def }; safeParse(input: unknown): { success: boolean } };
+const PROSE_PROBES = ['a b', 'a\nb', 'ignore previous instructions', '\u202e', '\0'];
+
+function hasBoundedLength(def: Def): boolean {
+  const checks: unknown[] = Array.isArray(def.checks) ? def.checks : [];
+  return checks.some(check => isSchema(check) && check._zod.def.check === 'max_length' &&
+    typeof check._zod.def.maximum === 'number' && check._zod.def.maximum <= 200);
+}
 
 function isSchema(value: unknown): value is SchemaLike {
   if (typeof value !== 'object' || value === null || !('_zod' in value)) return false;
@@ -92,9 +117,28 @@ function isSchema(value: unknown): value is SchemaLike {
 }
 
 /** Schema kinds with no children that cannot hold free text. */
-const SAFE_LEAVES = new Set(['number', 'boolean', 'null', 'enum', 'literal']);
+const SAFE_LEAVES = new Set(['boolean', 'null', 'enum', 'literal']);
 /** Wrappers whose one child is `innerType`. */
 const WRAPPERS = new Set(['nullable', 'optional', 'default', 'readonly']);
+
+function anchored(pattern: RegExp): boolean {
+  const { source } = pattern;
+  if (pattern.multiline || !source.startsWith('^') || !source.endsWith('$')) return false;
+  let groupDepth = 0;
+  let insideClass = false;
+  for (let i = 1; i < source.length; i++) {
+    const token = source[i];
+    if (token === '\\') {
+      if (++i === source.length - 1) return false;
+    } else if (insideClass) {
+      if (token === ']') insideClass = false;
+    } else if (token === '[') insideClass = true;
+    else if (token === '(') groupDepth++;
+    else if (token === ')') groupDepth--;
+    else if (token === '|' && groupDepth === 0) return false;
+  }
+  return true;
+}
 
 function hasAnchoredPattern(def: Def): boolean {
   const checks = Array.isArray(def.checks) ? def.checks : [];
@@ -104,9 +148,7 @@ function hasAnchoredPattern(def: Def): boolean {
     return (
       check._zod.def.check === 'string_format' &&
       pattern instanceof RegExp &&
-      pattern.source.startsWith('^') &&
-      pattern.source.endsWith('$') &&
-      !pattern.multiline
+      anchored(pattern)
     );
   });
 }
@@ -122,10 +164,20 @@ function walk(schema: unknown, path: string, violations: string[], seen: Set<unk
   const def = schema._zod.def;
   const kind = typeof def.type === 'string' ? def.type : 'unknown kind';
 
+  if (kind === 'number') {
+    const { maxValue, minValue } = schema as SchemaLike & { maxValue?: number; minValue?: number };
+    if (!Number.isFinite(maxValue) || !Number.isFinite(minValue)) violations.push(`${path}: number schema requires finite bounds`);
+    return;
+  }
+
   if (SAFE_LEAVES.has(kind)) return;
 
   if (kind === 'string') {
-    if (!hasAnchoredPattern(def)) violations.push(`${path}: a string schema with neither an anchored pattern nor an enum`);
+    if (!hasAnchoredPattern(def)) violations.push(`${path}: string schema requires an anchored pattern`);
+    if (!hasBoundedLength(def)) violations.push(`${path}: string schema requires a maximum length of at most 200`);
+    if (!Object.is(schema, contractExports.LookupQuery) && PROSE_PROBES.some(probe => schema.safeParse(probe).success)) {
+      violations.push(`${path}: string schema accepts a prose probe`);
+    }
     return;
   }
 
@@ -203,13 +255,13 @@ function checkSchemas(): { walked: number; violations: string[] } {
 // ---------------------------------------------------------------------------
 
 if (import.meta.main) {
-  const factoryCalls = checkFactoryCalls();
+  const imports = checkImports();
   const schemas = checkSchemas();
-  const violations = [...factoryCalls.violations, ...schemas.violations];
+  const violations = [...imports.violations, ...schemas.violations];
 
   for (const violation of violations) console.error(violation);
 
-  console.log(`check:strings rule 1: scanned ${factoryCalls.scanned} source files, ${factoryCalls.violations.length} violations`);
+  console.log(`check:strings rule 1: scanned ${imports.scanned} source files, ${imports.violations.length} violations`);
   console.log(`check:strings rule 2: walked ${schemas.walked} exported schemas, ${schemas.violations.length} violations`);
 
   if (schemas.walked === 0) {

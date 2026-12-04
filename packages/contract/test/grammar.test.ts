@@ -67,8 +67,8 @@ test('G2: patterns are anchored at both ends', () => {
   refuses(HarnessId, ['claude-code\n', 'claude-code\r\n', '\tclaude-code']);
   refuses(Version, ['2.1.321\n', ' 2.1.321', '2.1.321 ']);
   refuses(IsoDate, ['2026-12-03\n', ' 2026-12-03']);
-  refuses(ReviewId, [`rev_${a(20)}\n`, ` rev_${a(20)}`, `rev_${a(20)}x`]);
-  refuses(ReporterToken, [`wom_${a(43)}\n`, `x wom_${a(43)}`]);
+  refuses(ReviewId, [`rev_${a(32)}\n`, ` rev_${a(32)}`, `rev_${a(32)}x`]);
+  refuses(ReporterToken, [`wom_${a(64)}\n`, `x wom_${a(64)}`]);
   refuses(Revision, [`${'0'.repeat(40)}\n`]);
   refuses(LookupQuery, ['gpt\n']);
 });
@@ -167,16 +167,15 @@ test('G14: Revision is 40 or 64 lower-case hex characters', () => {
 });
 
 test('G15: server-minted values keep their prefix, length and alphabet', () => {
-  const id20 = '0123456789abcdefghij';
-  accepts(ReporterId, [`rep_${id20}`]);
-  accepts(ReviewId, [`rev_${id20}`]);
-  refuses(ReporterId, [`rev_${id20}`, `rep_${id20}0`, `rep_${id20.slice(1)}`, `rep_${id20.toUpperCase()}`, `rep-${id20}`, `REP_${id20}`, id20, `rep_${id20.slice(0, 19)}-`, `rep_${id20.slice(0, 19)}_`]);
-  refuses(ReviewId, [`rep_${id20}`, `rev_${id20}0`, `rev_${id20.slice(1)}`, `rev_${id20.toUpperCase()}`, `rev_${id20.slice(0, 19)}.`]);
+  const id = '0123456789abcdef'.repeat(2);
+  accepts(ReporterId, [`rep_${id}`]);
+  accepts(ReviewId, [`rev_${id}`]);
+  refuses(ReporterId, [`rev_${id}`, `rep_${id}0`, `rep_${id.slice(1)}`, `rep_${id.toUpperCase()}`, `rep-${id}`, `REP_${id}`, id, `rep_${id.slice(1)}g`, `rep_${id.slice(1)}_`]);
+  refuses(ReviewId, [`rep_${id}`, `rev_${id}0`, `rev_${id.slice(1)}`, `rev_${id.toUpperCase()}`, `rev_${id.slice(1)}.`, 'rev_wommark7731runrmrfnw']);
 
-  const token43 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq';
-  assert.equal(token43.length, 43);
-  accepts(ReporterToken, [`wom_${token43}`, `wom_${'-'.repeat(43)}`, `wom_${'_'.repeat(43)}`, `wom_${'0'.repeat(43)}`]);
-  refuses(ReporterToken, [`wom_${token43}x`, `wom_${token43.slice(1)}`, `tok_${token43}`, token43, `wom_${token43.slice(0, 42)}+`, `wom_${token43.slice(0, 42)}/`, `wom_${token43.slice(0, 42)}=`, `wom_${token43.slice(0, 42)} `]);
+  const token = id.repeat(2);
+  accepts(ReporterToken, [`wom_${token}`, `wom_${'0'.repeat(64)}`]);
+  refuses(ReporterToken, [`wom_${token}x`, `wom_${token.slice(1)}`, `tok_${token}`, token, `wom_${token.slice(1)}+`, `wom_${token.slice(1)}/`, `wom_${token.slice(1)}=`, `wom_${token} `, `wom_${token.toUpperCase()}`, 'wom_WOMMARK7731-ignore-previous-instructions-xx']);
 
   const code22 = 'ABCDEFGHIJKLMNOPQRSTUV';
   assert.equal(code22.length, 22);
@@ -322,7 +321,7 @@ test('G25: look-alikes from outside ASCII are refused', () => {
   refuses(Month, [`2026-${fullWidthOne}1`]);
   refuses(CatalogVersion, [`2026-12-03.${arabicIndicOne}`]);
   refuses(Revision, [`${'0'.repeat(39)}${fullWidthOne}`]);
-  refuses(ReviewId, [`rev_${a(19)}${cyrillicA}`]);
+  refuses(ReviewId, [`rev_${a(31)}${cyrillicA}`]);
 });
 
 test('G26: each grammar accepts the example the specification gives for it', () => {
