@@ -36,6 +36,8 @@ export const ANON_REGISTRATIONS_PER_PREFIX_PER_DAY = 5;
 export const ANON_REGISTRATIONS_PER_DAY_GLOBAL = 500;
 
 export const READS_PER_PREFIX_PER_MINUTE = 120;
+/** Elapsed review aggregation time shared by all callers per service minute. */
+export const REVIEWS_AGGREGATION_BUDGET_MS = 20_000;
 export const AUTH_FAILURES_PER_PREFIX_PER_HOUR = 20;
 
 export const REVIEWS_CACHE_TTL_S_DEFAULT = 60;

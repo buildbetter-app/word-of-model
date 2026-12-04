@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  BenchmarksOutput, Health, LookupOutput, Registered, ReporterDeleted, ReporterView, ReviewsOutput,
-  Snapshot, StatusOutput, SubmitOutput, TokenRotated, VOCAB, VocabOutput, WomError,
+  BenchmarksOutput, EFFORTS, Health, LookupOutput, Registered, ReporterDeleted, ReporterView, ReviewsOutput,
+  Snapshot, StatusOutput, SubmitOutput, TASK_TYPES, TokenRotated, VOCAB, VocabOutput, WINDOW_DAYS, WomError,
 } from '@wom/contract';
 import type { ReviewInput } from '@wom/contract';
 import { CANNED_BENCHMARKS, CANNED_LOOKUP, CANNED_STATUS, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
@@ -406,22 +406,64 @@ async function retentionAndClocks(path: string, backup: string): Promise<void> {
   note('retention', 'UTC rollback preserved spend and update dates; expired anonymous rows and prefix bytes were pruned before backup');
 }
 
+async function cheapAggregations(path: string): Promise<void> {
+  await withService('budget-cheap', path, async s => {
+    await s.aggregationCost(1);
+    const queries = ['h-one', 'h-two'].flatMap(harness => EFFORTS.flatMap(effort =>
+      TASK_TYPES.flatMap(type => WINDOW_DAYS.map(days =>
+        `${summaryUrl}&harness=${harness}&effort=${effort}&task_type=${type}&window_days=${days}`))));
+    const from = (prefix: number) => ({ headers: { 'x-forwarded-for': `2001:db8:0:${prefix}::1` } });
+    const cheapRead = async (index: number, prefix: number) => {
+      const response = await s.http('GET', queries[index]!, from(prefix));
+      assert.equal(response.status, 200, 'A cheap, distinct filter should fit the global time budget');
+      assert.equal(ReviewsOutput.parse(response.body).summary.evidence, 'none');
+    };
+
+    for (let i = 0; i < 360; i++) await cheapRead(i, i % 4 + 1);
+    for (let i = 360; i < 390; i++) await cheapRead(i, 1);
+    assert.equal(error(await s.http('GET', queries[390]!, from(1)), 429, 'rate_limited').retry_after_s, 60);
+    await cheapRead(390, 2);
+    note('budget-cheap', '391 distinct cache misses passed in one minute from four prefixes; only the 121st read from one prefix got 429');
+  }, { env: { WOM_TRUSTED_PROXY_HOPS: '1' } });
+}
+
 async function aggregationBudget(path: string): Promise<void> {
-  await withService('budget', path, async s => {
-    const queries = [
-      ...['default', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].map(e => summaryUrl + '&effort=' + e),
-      ...['h-one', 'h-two', 'other'].map(h => summaryUrl + '&harness=' + h),
-    ];
-    for (const query of queries) await reviews(s, query);
-    const exhausted = summaryUrl + '&window_days=30';
-    error(await s.http('GET', exhausted), 429, 'rate_limited');
-    await reviews(s, queries[0]);
-    await s.clock(Date.parse(CLOCK) - 1000);
-    error(await s.http('GET', exhausted), 429, 'rate_limited');
-    await s.clock(Date.parse(CLOCK) + 60_000);
-    await reviews(s, exhausted);
-    note('budget', '12 misses consumed the global budget; a cache hit passed and wall rollback did not reopen it');
-  });
+  await withService('budget-time', path, async s => {
+    const start = Date.parse(CLOCK);
+    const reporter = await register(s);
+    const cached = await reviews(s);
+    assert.equal(cached.summary.evidence, 'none');
+    await s.aggregationCost(10_500);
+    await reviews(s, summaryUrl + '&window_days=30');
+    assert.equal((await reviews(s, privateUrl, reporter.token)).summary.own_reviews, 0);
+
+    const uncached = summaryUrl + '&window_days=90';
+    const headers = { 'x-forwarded-for': '2001:db8::2' };
+    const expectLimit = async (retry: number) => {
+      const response = await s.http('GET', uncached, { headers });
+      assert.equal(error(response, 429, 'rate_limited').retry_after_s, retry);
+    };
+    await expectLimit(39);
+    assert.equal(error(await s.http('GET', privateUrl, { token: reporter.token }), 429, 'rate_limited').retry_after_s, 39);
+    assert.deepEqual(await reviews(s), cached);
+    await s.clock(start - 1000);
+    await expectLimit(39);
+    await s.clock(start + 59_001);
+    await expectLimit(1);
+    await s.clock(start + 60_000);
+    await reviews(s, uncached);
+    note('budget-time', '21,000 ms of public and mine aggregation exhausted the budget; Retry-After was 39 s and then 1 s, cache hit passed, and the next minute reopened');
+
+    await s.clock(start + 119_000);
+    await s.aggregationCost(20_005);
+    await reviews(s, summaryUrl + '&effort=high');
+    // 19,005 ms were spent in the new minute. This read takes it to exactly 20,000.
+    await s.aggregationCost(995);
+    await reviews(s, summaryUrl + '&effort=low');
+    const limited = await s.http('GET', summaryUrl + '&effort=max');
+    assert.equal(error(limited, 429, 'rate_limited').retry_after_s, 40);
+    note('budget-time', 'A query crossing the minute boundary charged 19,005 ms to the new minute; 995 ms more exhausted it');
+  }, { env: { WOM_TRUSTED_PROXY_HOPS: '1' } });
 }
 
 async function breakdownOrdering(db: string): Promise<void> {
@@ -625,7 +667,8 @@ try {
   await weighting(db('weights'), db('cache'));
   await exactHalf(db('rounding'));
   await retentionAndClocks(db('retention'), db('retained-backup'));
-  await aggregationBudget(db('miss-budget'));
+  await cheapAggregations(db('budget-cheap'));
+  await aggregationBudget(db('budget-time'));
   await breakdownOrdering(db('breakdown'));
   await breakdownCutoff(db('cutoff'));
   await httpEdges(db('edges'), db('proxy'));

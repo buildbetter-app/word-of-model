@@ -1,5 +1,5 @@
-import { WomError } from '@wom/contract';
-import { retryAfter, windowEnd } from './time.ts';
+import { REVIEWS_AGGREGATION_BUDGET_MS, WomError } from '@wom/contract';
+import { MINUTE_MS, retryAfter, windowEnd } from './time.ts';
 
 const MAX_PREFIXES = 50_000;
 
@@ -33,6 +33,38 @@ export class PrefixLimit {
     this.check(prefix, ms);
     if (!this.#counts.has(prefix) && this.#counts.size >= MAX_PREFIXES) this.#counts.clear();
     this.#counts.set(prefix, (this.#counts.get(prefix) ?? 0) + 1);
+  }
+}
+
+export class ReviewAggregationBudget {
+  readonly #monotonic: () => number;
+  #end = 0;
+  #spent = 0;
+
+  constructor(monotonic: () => number) {
+    this.#monotonic = monotonic;
+  }
+
+  run<T>(aggregate: () => T): T {
+    const start = this.#monotonic();
+    const end = windowEnd(start, MINUTE_MS);
+    if (end !== this.#end) {
+      this.#end = end;
+      this.#spent = 0;
+    }
+    if (this.#spent >= REVIEWS_AGGREGATION_BUDGET_MS) {
+      throw new WomError('rate_limited', { retryAfterS: retryAfter(start, end) });
+    }
+
+    try {
+      return aggregate();
+    } finally {
+      const finish = this.#monotonic();
+      this.#end = windowEnd(finish, MINUTE_MS);
+      // The query is synchronous. If it crossed a boundary, only the work
+      // since the start of the new minute counts toward its remaining budget.
+      this.#spent = this.#end === end ? this.#spent + (finish - start) : finish - (this.#end - MINUTE_MS);
+    }
   }
 }
 

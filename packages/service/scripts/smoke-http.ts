@@ -27,6 +27,7 @@ type HttpInput = { token?: string; data?: unknown; raw?: string; chunked?: boole
 export type SmokeService = {
   http(method: string, path: string, o?: HttpInput): Promise<Wire>;
   clock(ms: number): Promise<void>;
+  aggregationCost(ms: number): Promise<void>;
 };
 
 function send(port: number, method: string, path: string, headers: Record<string, string>, body: string | undefined, chunked: boolean): Promise<Wire> {
@@ -68,6 +69,13 @@ export async function withService<T>(scenario: string, db: string, run: (s: Smok
   child.stderr.setEncoding('utf8').on('data', (part: string) => { stderr += part; });
   stdout.on('line', (line) => lines.push(line));
   const stopped = once(child, 'close');
+
+  async function configure(request: object, expected: object): Promise<void> {
+    const ack = once(child, 'message', { signal: AbortSignal.timeout(5_000) });
+    child.send(request);
+    const [message] = await ack;
+    assert.deepEqual(message, expected);
+  }
   try {
     const [first] = await Promise.race([
       once(stdout, 'line', { signal: AbortSignal.timeout(5_000) }),
@@ -102,12 +110,8 @@ export async function withService<T>(scenario: string, db: string, run: (s: Smok
         assert.equal(response.headers['access-control-allow-origin'], undefined);
         return response;
       },
-      async clock(ms) {
-        const ack = once(child, 'message', { signal: AbortSignal.timeout(5_000) });
-        child.send({ ms });
-        const [message] = await ack;
-        assert.deepEqual(message, { clock: ms });
-      },
+      clock: ms => configure({ ms }, { clock: ms }),
+      aggregationCost: aggregationMs => configure({ aggregationMs }, { aggregationMs }),
     });
   } finally {
     if (child.connected) child.send({ close: true });

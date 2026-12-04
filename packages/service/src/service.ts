@@ -11,11 +11,11 @@ import type {
 } from '@wom/contract';
 import { aggregateReviews } from './aggregate.ts';
 import type { ServiceConfig } from './config.ts';
-import { PrefixLimit, ReviewsCache } from './limits.ts';
+import { ReviewAggregationBudget, ReviewsCache } from './limits.ts';
 import { mintId, mintToken, sha256 } from './secrets.ts';
 import type { Store } from './store/index.ts';
 import type { ReviewFilter } from './store/review-queries.ts';
-import { MINUTE_MS, addDays, untilTomorrow, utcDay } from './time.ts';
+import { addDays, untilTomorrow, utcDay } from './time.ts';
 
 type AuthContext = { caller: Caller | null; auth: AuthState };
 
@@ -84,7 +84,7 @@ function implementation({ catalog, store, config, version, now = () => new Date(
   });
   const origin = now().getTime() - performance.now();
   const tick = monotonic ?? (() => origin + performance.now());
-  const misses = new PrefixLimit(12, MINUTE_MS);
+  const aggregationBudget = new ReviewAggregationBudget(tick);
   const cache = new ReviewsCache<{ epoch: string; output: ReviewsOutput }>(config.reviewsCacheTtlS * 1000, REVIEWS_CACHE_MAX_ENTRIES);
   store.reconcile(snapshot.redirects);
   store.startCounterMaintenance(now);
@@ -115,11 +115,12 @@ function implementation({ catalog, store, config, version, now = () => new Date(
       const cached = caller === null ? cache.get(key, ms) : undefined;
       if (cached?.epoch === epoch) return cached.output;
       if (caller !== null) active(store.reporter(caller.reporter_id));
-      misses.record('*', ms);
-      const totals = store.queryReviewTotals(filter, ids, caller?.reporter_id ?? null, config.minGroups);
-      const output = aggregateReviews({
-        filter, totals, scope: caller === null ? 'all' : 'mine', minGroups: config.minGroups,
-        windowDays: input.window_days, catalogVersion: catalog.version,
+      const output = aggregationBudget.run(() => {
+        const totals = store.queryReviewTotals(filter, ids, caller?.reporter_id ?? null, config.minGroups);
+        return aggregateReviews({
+          filter, totals, scope: caller === null ? 'all' : 'mine', minGroups: config.minGroups,
+          windowDays: input.window_days, catalogVersion: catalog.version,
+        });
       });
       if (caller === null) cache.set(key, { epoch, output }, ms);
       return output;

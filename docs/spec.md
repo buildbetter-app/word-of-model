@@ -387,6 +387,7 @@ Adding a URL is a contract change. `https://lmarena.ai/leaderboard` is not on th
 | `ANON_REGISTRATIONS_PER_PREFIX_PER_DAY`, `ANON_REGISTRATIONS_PER_DAY_GLOBAL` | 5, 500 |
 | `ANON_REVIEW_RETENTION_DAYS`, `ANON_REPORTER_RETENTION_DAYS` | 180, 180 |
 | `READS_PER_PREFIX_PER_MINUTE` | 120 |
+| `REVIEWS_AGGREGATION_BUDGET_MS` | 20000 per fixed minute per service process |
 | `AUTH_FAILURES_PER_PREFIX_PER_HOUR` | 20 |
 | `REVIEWS_CACHE_TTL_S_DEFAULT`, `REVIEWS_CACHE_MAX_ENTRIES` | 60, 500 |
 | `TOOLS_LIST_MAX_BYTES`, `REVIEWS_RESPONSE_MAX_BYTES` | 12288, 12288 |
@@ -938,7 +939,7 @@ Registration with an invite is one transaction: decrement `uses_left` where it i
 - The service records up to 20 failed bearer checks per prefix in each fixed hour on the process clock described below. Once blocked, every routed REST or `/mcp` request from that prefix with a Bearer authorization header gets 429 until the hour ends, even with a valid token. Requests without a bearer are unaffected by that block. Public REST routes do not perform a bearer lookup. Invite failures have their own 20-per-prefix hourly table.
 - Each failure table holds at most 50,000 prefixes. A full table retains every tracked count and rejects checks for untracked prefixes with 429 until the hour rolls over, including when every entry is blocked. Tracked prefixes below the limit can continue. Both tables clear at the start of the next hour.
 - Cache expiry and in-memory rate-limit windows use monotonic time, anchored to the wall clock at startup. SQLite preserves the last accepted UTC day for review windows, write dates and daily quotas across restarts.
-- All uncached review aggregations share a budget of 12 admissions per fixed minute per service process. This includes `mine`. Exhaustion returns 429 `rate_limited` with `Retry-After`. Cache hits bypass this budget.
+- All uncached review aggregations, including `mine`, share 20,000 ms of elapsed query and aggregation time per fixed minute per service process (9.7). Admit work while time already spent in the current minute is below that limit. Once exhausted, answer 429 `rate_limited` with `Retry-After` rounded up to whole seconds until the next minute. Cache hits bypass this budget and still count toward the per-prefix limit.
 - `GET /v1/reviews` with `scope = all` is cached in memory by its normalised filter for `WOM_REVIEWS_CACHE_TTL_S` seconds (default 60), in an LRU of 500 entries. A write does not invalidate it; a new review is visible to others within the TTL. `mine` responses are never cached. Revocation, deletion and group changes advance a visibility epoch in the same SQLite transaction. The service reads the epoch before using a cached result and discards entries from a different epoch. The next read after the transaction commits uses the changed visibility. Both review scopes use `Cache-Control: no-store`.
 
 ---
@@ -1373,7 +1374,7 @@ Further rules:
 
 Every review query selects a model or harness, or uses the reporter index for an unfiltered `mine` query. The appropriate model, harness or reporter index bounds the scan to the selected identity before remaining filters are applied. SQL totals per reporter and reduces them to per-group vectors. The summary uses the full matching set. For breakdown, SQL counts independent groups and ranks complete cells before passing group vectors for the selected cells to JavaScript. One group's account volume cannot crowd out another cell at a reporter-row cutoff.
 
-The in-process cache and the 12-per-minute global budget in 4.6 limit cold aggregation admissions. On the 50,001-review displacement fixture, three cold reads took 594–734 ms and repeats took 2–5 ms. Twelve admissions at the largest observed time take about 8.8 seconds on that fixture. A single query’s cost still depends on the selected rows and groups.
+The service measures elapsed monotonic time from immediately before the SQLite totals query to the end of in-process aggregation. This time counts toward a process-wide budget of 20,000 ms per fixed minute, about one third of one core’s time. Work crossing a minute boundary contributes its elapsed portion to each minute. A synchronous aggregation admitted below the limit runs to completion, so it can take the total over budget by up to the time of that query. The budget does not impose a per-query deadline. On the 50,001-review displacement fixture, three cold reads took 594–734 ms and repeats took 2–5 ms.
 
 ---
 
