@@ -1,21 +1,21 @@
 {
   "schema_version": 1,
-  "catalog_version": "2026-12-04.1",
+  "catalog_version": "2026-12-06.1",
   "sources": [
     {
       "id": "models-dev",
       "url": "https://github.com/anomalyco/models.dev",
       "licence": "MIT",
-      "retrieved_on": "2026-12-04",
-      "revision": "d60541b419af42e8315ecebd97293f3ce056d8193f2142a376e0abc1bac5fd51",
+      "retrieved_on": "2026-12-06",
+      "revision": "0b41ca664ee6410b45e1bb47706c0d4e0c7144d502ed0367e93fd5c890876e3e",
       "records_used": 180,
-      "records_skipped": 66
+      "records_skipped": 68
     },
     {
       "id": "registry",
       "url": "https://github.com/buildbetter-app/word-of-model",
       "licence": "MIT",
-      "retrieved_on": "2026-12-04",
+      "retrieved_on": "2026-12-06",
       "revision": "62d81b35a8ddc2735c38653eb85cb2c9d0f75509784e70a4dc810ed69166c299",
       "records_used": 217,
       "records_skipped": 1
@@ -24,10 +24,10 @@
       "id": "terminal-bench",
       "url": "https://github.com/harbor-framework/terminal-bench",
       "licence": "Apache-2.0",
-      "retrieved_on": "2026-12-04",
-      "revision": "b96400ff726b52456e01faff34bede711924d41f",
+      "retrieved_on": "2026-12-06",
+      "revision": "0e13f62ec78bac0bd76121e6aa08d94069a4d3b0",
       "records_used": 58,
-      "records_skipped": 19
+      "records_skipped": 20
     }
   ],
   "labs": [
@@ -3306,7 +3306,7 @@
       "aliases": [],
       "status": "deprecated",
       "release_date": "2025-04-14",
-      "knowledge_cutoff": "2024-04",
+      "knowledge_cutoff": "2024-06",
       "context_tokens": 1047576,
       "max_output_tokens": 32768,
       "input_modalities": [
@@ -3332,7 +3332,7 @@
       "aliases": [],
       "status": "deprecated",
       "release_date": "2025-04-14",
-      "knowledge_cutoff": "2024-04",
+      "knowledge_cutoff": "2024-06",
       "context_tokens": 1047576,
       "max_output_tokens": 32768,
       "input_modalities": [
@@ -3360,7 +3360,7 @@
       ],
       "status": "deprecated",
       "release_date": "2024-08-06",
-      "knowledge_cutoff": "2023-09",
+      "knowledge_cutoff": "2023-10",
       "context_tokens": 128000,
       "max_output_tokens": 16384,
       "input_modalities": [
@@ -3385,7 +3385,7 @@
       "aliases": [],
       "status": "deprecated",
       "release_date": "2024-11-20",
-      "knowledge_cutoff": "2023-09",
+      "knowledge_cutoff": "2023-10",
       "context_tokens": 128000,
       "max_output_tokens": 16384,
       "input_modalities": [
@@ -3410,7 +3410,7 @@
       "aliases": [],
       "status": "deprecated",
       "release_date": "2024-07-18",
-      "knowledge_cutoff": "2023-09",
+      "knowledge_cutoff": "2023-10",
       "context_tokens": 128000,
       "max_output_tokens": 16384,
       "input_modalities": [
@@ -4316,7 +4316,7 @@
       "aliases": [],
       "status": "deprecated",
       "release_date": "2025-04-16",
-      "knowledge_cutoff": "2024-05",
+      "knowledge_cutoff": "2024-06",
       "context_tokens": 200000,
       "max_output_tokens": 100000,
       "input_modalities": [
@@ -4346,7 +4346,7 @@
       "aliases": [],
       "status": "deprecated",
       "release_date": "2025-06-10",
-      "knowledge_cutoff": "2024-05",
+      "knowledge_cutoff": "2024-06",
       "context_tokens": 200000,
       "max_output_tokens": 100000,
       "input_modalities": [
