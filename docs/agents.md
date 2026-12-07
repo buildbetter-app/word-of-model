@@ -2,7 +2,7 @@
 
 ## Local stdio (recommended)
 
-For **Claude Code** (`~/.claude.json`) or **Gemini CLI** (`~/.gemini/settings.json`), add this to your user configuration if `wom` is on your PATH:
+For **Claude Code** (`~/.claude.json`) or **Gemini CLI** (`~/.gemini/settings.json`), add this to your user configuration if `wom` is on your PATH (`npm install -g word-of-model`). Without installing, use `"command": "npx", "args": ["-y", "word-of-model", "mcp"]` instead:
 
 ```json
 { "mcpServers": { "word-of-model": { "command": "wom", "args": ["mcp"] } } }

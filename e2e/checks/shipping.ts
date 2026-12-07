@@ -135,7 +135,7 @@ try {
   const release = join(scratch, 'release');
   mkdirSync(join(release, 'dist'), { recursive: true });
   copyFileSync(REAL_BUNDLE, join(release, 'dist', 'wom.mjs'));
-  for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) copyFileSync(join(ROOT, name), join(release, name));
+  for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md']) copyFileSync(join(ROOT, name), join(release, name));
   const version = command(release, process.execPath, 'dist/wom.mjs', '--version');
   assert.equal(version.status, 0);
   assert.match(version.stdout, /^\d+\.\d+\.\d+\n$/);
@@ -151,7 +151,7 @@ try {
   assert.deepEqual(readdirSync(out).sort(), ['SHA256SUMS', tarball].sort());
   const hash = createHash('sha256').update(readFileSync(join(out, tarball))).digest('hex');
   assert.equal(readFileSync(join(out, 'SHA256SUMS'), 'utf8'), `${hash}  ${tarball}\n`);
-  for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
+  for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md']) {
     const packed = command(out, 'tar', '-xOf', tarball, `package/${name}`);
     assert.equal(packed.status, 0);
     assert.equal(packed.stdout, readFileSync(join(ROOT, name), 'utf8'));
@@ -161,9 +161,18 @@ try {
   const install = command(installed, 'npm', 'install', '--offline', '--no-fund', '--no-audit', '--ignore-scripts',
     '--cache', join(scratch, 'npm-cache'), join(out, tarball));
   assert.equal(install.status, 0, install.stderr);
-  const bin = command(installed, join(installed, 'node_modules', '.bin', 'wom'), '--version');
-  assert.equal(bin.status, 0);
-  assert.equal(bin.stdout, version.stdout);
+  const manifest = JSON.parse(command(out, 'tar', '-xOf', tarball, 'package/package.json').stdout) as Record<string, unknown>;
+  assert.equal(manifest.name, 'word-of-model');
+  assert.equal(manifest.version, version.stdout.trim());
+  assert.equal(manifest.license, 'MIT');
+  assert.equal(manifest.mcpName, 'io.github.buildbetter-app/word-of-model');
+  assert.deepEqual(manifest.bin, { wom: 'wom.mjs', 'word-of-model': 'wom.mjs' });
+  assert.deepEqual(manifest.engines, { node: '>=24.15.0' });
+  for (const name of ['wom', 'word-of-model']) {
+    const bin = command(installed, join(installed, 'node_modules', '.bin', name), '--version');
+    assert.equal(bin.status, 0);
+    assert.equal(bin.stdout, version.stdout);
+  }
   console.log('PASS release tag binding, exact asset set, packaged notices, checksum and installed bin');
 
   const spec = readFileSync(join(ROOT, 'docs/spec.md'), 'utf8');

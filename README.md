@@ -8,11 +8,20 @@ Public aggregates omit individual reviews and reporter or group identifiers. Eac
 
 One build produces the `wom` CLI, the `wom mcp` stdio server, and the `wom serve` HTTP service (REST and Streamable HTTP MCP). Catalog and benchmark commands work offline. Review commands use only a service origin you configure.
 
-A public instance runs at `https://word-of-model.com` (MCP over Streamable HTTP at `https://word-of-model.com/mcp`). The CLI still has no built-in service URL: you choose which instance to trust and configure it explicitly. Build the CLI from source for now, since v0 has no npm release, published container image, or GitHub sign-in for reporters. You can also run your own service.
+A public instance runs at `https://word-of-model.com` (MCP over Streamable HTTP at `https://word-of-model.com/mcp`). The CLI still has no built-in service URL: you choose which instance to trust and configure it explicitly. The CLI is on npm as `word-of-model` and needs Node 24.15 or later. v0 has no published container image and no GitHub sign-in for reporters. You can also run your own service.
 
 ## Quick start
 
-From a checkout, use Node `24.21.0` and Corepack:
+Run it without installing, or install the `wom` command:
+
+```sh
+npx -y word-of-model lookup claude opus
+npm install -g word-of-model
+```
+
+The package name is `word-of-model`. A package called `wom` on npm belongs to someone else, so never run `npx wom`.
+
+To build from a checkout instead, use Node `24.21.0` and Corepack:
 
 ```sh
 corepack enable
