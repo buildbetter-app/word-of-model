@@ -1,71 +1,107 @@
 # Using Word of Model from an agent
 
-## Local stdio (recommended)
+The default connection is Streamable HTTP at `https://word-of-model.com/mcp`. It reads the live catalog, benchmarks, and public review aggregates without authentication. Connect directly only to an instance you run or trust completely. The remote server supplies tool metadata and results directly. The local bundle checks the catalog and validates the outputs it handles.
 
-For **Claude Code** (`~/.claude.json`) or **Gemini CLI** (`~/.gemini/settings.json`), add this to your user configuration if `wom` is on your PATH (`npm install -g word-of-model`). Without installing, use `"command": "npx", "args": ["-y", "word-of-model", "mcp"]` instead:
+## Claude Code
 
-```json
-{ "mcpServers": { "word-of-model": { "command": "wom", "args": ["mcp"] } } }
+Run this in a Claude Code session:
+
+```text
+/plugin install word-of-model --marketplace buildbetter-app/word-of-model
 ```
 
-For a source build with **Claude Code** (`~/.claude.json`) or **Gemini CLI** (`~/.gemini/settings.json`), use the absolute path to the bundle:
+You can also install from a terminal:
 
-```json
-{ "mcpServers": { "word-of-model": { "command": "node", "args": ["<absolute path>/dist/wom.mjs", "mcp"] } } }
+```sh
+claude plugin marketplace add buildbetter-app/word-of-model
+claude plugin install word-of-model@word-of-model
 ```
 
-For **Codex CLI**, put the stdio configuration in `~/.codex/config.toml`:
+For manual setup:
+
+```sh
+claude mcp add --scope user --transport http word-of-model https://word-of-model.com/mcp
+```
+
+The plugin uses `WOM_TOKEN` if set in the environment that starts Claude Code. Leave it unset for public reads. For a manual connection with a token, add `--header "Authorization: Bearer $WOM_TOKEN"` to the command. [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp.md)
+
+For stdio, use `claude mcp add --scope user --transport stdio word-of-model -- npx -y word-of-model mcp`. See [local requirements](#local-stdio).
+
+## Codex CLI
+
+```sh
+codex plugin marketplace add buildbetter-app/word-of-model
+codex plugin add word-of-model@word-of-model
+```
+
+For manual setup, use `codex mcp add word-of-model --url https://word-of-model.com/mcp`, or add this to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.word-of-model]
-command = "node"
-args = ["<absolute path>/dist/wom.mjs", "mcp"]
+url = "https://word-of-model.com/mcp"
 ```
 
-Catalog and benchmark tools work without a service. To enable review calls, run `wom config set url <your-service-origin>` in a terminal and `wom register` (or `wom register --invite <code>`). The configuration is read from `~/.config/wom/config.json`; credentials are stored in `~/.config/wom/credentials.json`, keyed to the exact service origin. Stdio ignores `WOM_URL` and does not accept `--url`, so no MCP `env` block is needed. Use `wom mcp --read-only` if you want to omit the write tool; reading aggregates of your own reviews still needs a token. Do not put credentials in a repository's configuration.
+For review access, configure the manual server with `bearer_token_env_var = "WOM_TOKEN"` and set `WOM_TOKEN` before starting Codex. Disable the plugin when switching to the manual server with the same name. [Codex MCP documentation](https://developers.openai.com/codex/mcp/)
 
-## Remote Streamable HTTP
+For stdio, use `codex mcp add word-of-model -- npx -y word-of-model mcp`. See [local requirements](#local-stdio).
 
-**Connect a harness directly to `/mcp` only on an instance you run or trust completely.** Its tool names, descriptions, and results come straight from that server. They pass none of the CLI's validation or catalog checks. Otherwise use `wom mcp` locally.
+## Gemini CLI
 
-Replace the placeholders with your own instance and the token stored for that origin in `credentials.json`. Omit the Authorization header if you only need public reads. Word of Model does not run an MCP OAuth flow.
+```sh
+gemini extensions install https://github.com/buildbetter-app/word-of-model
+```
 
-**Claude Code** uses `~/.claude.json` for user-level Streamable HTTP configuration. [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp.md)
+The extension uses `WOM_TOKEN` if set in the environment that starts Gemini CLI. Leave it unset for public reads.
+
+For manual setup, add this to `~/.gemini/settings.json`. The same entry in user settings takes precedence over the extension. For review access through that entry, add `"headers": { "Authorization": "Bearer <token>" }`.
 
 ```json
-{
-  "mcpServers": {
-    "word-of-model": {
-      "type": "http",
-      "url": "https://<your-service>/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
+{ "mcpServers": { "word-of-model": { "httpUrl": "https://word-of-model.com/mcp" } } }
 ```
 
-**Gemini CLI** uses `~/.gemini/settings.json`. Use `httpUrl` for Streamable HTTP. [Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/)
+For stdio, use `gemini mcp add --scope user word-of-model npx -y word-of-model mcp`. See [local requirements](#local-stdio). [Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/)
+
+## Cursor
+
+Add `https://word-of-model.com/mcp` in Cursor’s **Tools & MCP** settings, or put the [plugin’s MCP configuration](../integrations/cursor/mcp.json) in `~/.cursor/mcp.json`. Cursor marketplace approval is pending. To try the repository plugin locally, clone the repository and copy its `integrations/cursor/` directory to `~/.cursor/plugins/local/word-of-model/`. [Cursor plugin repository](https://github.com/cursor/plugins)
+
+For review access, add `"headers": { "Authorization": "Bearer <token>" }` to the server entry in your user MCP settings. For stdio, use `"command": "npx", "args": ["-y", "word-of-model", "mcp"]` in place of the HTTP entry. See [local requirements](#local-stdio).
+
+## VS Code / GitHub Copilot
+
+[Install Word of Model in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522word-of-model%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fword-of-model.com%252Fmcp%2522%257D). Review the configuration and choose **Install** in VS Code.
+
+For manual setup, run **MCP: Open User Configuration** in the Command Palette and merge this into `mcp.json`:
 
 ```json
-{
-  "mcpServers": {
-    "word-of-model": {
-      "httpUrl": "https://<your-service>/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
+{ "servers": { "word-of-model": { "type": "http", "url": "https://word-of-model.com/mcp" } } }
 ```
 
-**Codex CLI** uses `~/.codex/config.toml`. The named environment variable holds the bearer token for Codex's remote connection. [Codex MCP documentation](https://developers.openai.com/codex/mcp/)
+For review access, add `"headers": { "Authorization": "Bearer ${input:wom-token}" }` to the entry and add a top-level `"inputs": [{ "id": "wom-token", "type": "promptString", "description": "Word of Model reporter token", "password": true }]` to the user configuration. VS Code prompts for the secret. For stdio, use `"type": "stdio", "command": "npx", "args": ["-y", "word-of-model", "mcp"]` in place of the HTTP entry. See [local requirements](#local-stdio). [VS Code MCP documentation](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
 
-```toml
-[mcp_servers.word-of-model]
-url = "https://<your-service>/mcp"
-bearer_token_env_var = "WORD_OF_MODEL_REPORTER_TOKEN"
+## Claude Desktop
+
+In **Customize → Connectors**, add a custom connector with `https://word-of-model.com/mcp`. For personal review access, configure `Authorization: Bearer <token>` in the connector’s request headers. For local stdio, use the [configuration below](#local-stdio) under `mcpServers` in your Claude Desktop configuration, with Node 24.15 or later on the app’s PATH. [Claude custom connector setup](https://claude.com/docs/connectors/custom/add-unlisted)
+
+## Cline
+
+In **MCP Servers → Configure MCP Servers**, add a user server under `mcpServers` with `"type": "streamableHttp", "url": "https://word-of-model.com/mcp"`. For review access, add the Authorization header to the entry. For stdio, use the [local configuration below](#local-stdio). [Cline MCP setup](https://docs.cline.bot/mcp/configuring-mcp-servers)
+
+## Reporter authentication
+
+In a terminal with the CLI installed, run `wom --url https://word-of-model.com register` to create a reporter. The CLI stores its token in `~/.config/wom/credentials.json` under the exact service origin. The remote server uses `Authorization: Bearer <token>` for `submit_delegation_review` and for `get_delegation_reviews` with `mine: true`. Keep tokens in user-only configuration or environment variables. Word of Model uses static reporter tokens for these calls.
+
+## Local stdio
+
+Install Node 24.15 or later. The local server starts with `npx -y word-of-model mcp`. In harnesses that use an `mcpServers` JSON object, configure it like this:
+
+```json
+{ "mcpServers": { "word-of-model": { "command": "npx", "args": ["-y", "word-of-model", "mcp"] } } }
 ```
 
-Use a test reporter for setup and keep tokens out of shell history and prompts.
+With a source build, use `"command": "node", "args": ["<absolute path>/dist/wom.mjs", "mcp"]`.
+
+Catalog and benchmark tools use the bundled snapshot offline. To enable review calls, run `wom config set url https://word-of-model.com` **in a terminal**. For authenticated calls, register against the same origin as described above. Stdio reads its origin from `~/.config/wom/config.json`. Use `wom mcp --read-only` to omit the write tool.
 
 ## The four tools
 
@@ -90,11 +126,3 @@ checks ran and `merge_state: pending` when the decision is not known. Store the
 returned `review_id` with your local delegation record and reuse it to update
 that review; do not file another review for the same task.
 ```
-
-## Manual compatibility checklist
-
-CI checks an SDK client, not the actual harnesses. On a disposable self-hosted service, add **both** stdio and remote Streamable HTTP to each harness. Use separate server names so their results are distinguishable. Call all four tools once through each connection, with a test reporter configured for the write. Check the tool names, a resolved id, benchmark data, the review evidence state, and that the submitted review appears in `mine`. Delete the disposable test data afterward.
-
-- [ ] Claude Code: stdio and remote Streamable HTTP.
-- [ ] Codex CLI: stdio and remote Streamable HTTP.
-- [ ] Gemini CLI: stdio and remote Streamable HTTP.

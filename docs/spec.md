@@ -1437,7 +1437,7 @@ Numbers, booleans and null are not strings but are a channel too: a review holds
 | 5 | MCP tool results | `respond()` in `@wom/mcp`; handlers never throw; no `outputSchema`; `advertiseOnly` keeps the SDK's validation text out (5.3). |
 | 6 | MCP protocol errors on `/mcp` | G1 to G7 plus the HTTP SDK error boundary (5.4), for JSON and legacy SSE. Only the validated `id` may originate in the request. Messages and negotiation data are contract constants. |
 | 7 | MCP protocol errors on stdio | The checked transport emits the fixed error messages and supported-version list in 5.4. Only a G4-validated ID can originate in the request. |
-| 8 | A remote MCP server the user configured | **Outside every client-side check.** Names, descriptions and results come from that server. `docs/agents.md` says so and recommends stdio for any instance the user does not run. |
+| 8 | A remote MCP server the user configured | **Outside every client-side check.** Names, descriptions and results come from that server. `docs/agents.md` documents this trust boundary and provides local stdio setup. |
 | 9 | Service responses read by the CLI and the stdio server | Strict-parsed; membership-checked against the bundled snapshot (6.4); failure prints `bad_service_response` and nothing from the body. A configured service can choose bounded numbers, closed enum values and hexadecimal IDs or token material. It can also choose dates and versions within their grammars, and values for catalog fields only within the client’s membership checks. Responses do not establish that those permitted values are true. |
 | 10 | Catalog data | The refresh can change numbers, dates and enum values for ids already in the registry. It cannot add a string (11.3). `catalog:check` walks every string leaf of the snapshot. |
 | 11 | CLI stdout | The validated output object of the operation. |
@@ -1786,9 +1786,9 @@ wom config set url http://127.0.0.1:8787          # needs a terminal
 wom mcp
 ```
 
-`release.yml` runs on a `v*` tag push. It builds, runs the gate of 12.5 and requires the tag to equal `v` plus the bundle version. The draft attaches only a tarball with `wom.mjs`, its dependency-free bin manifest, `LICENSE` and `THIRD_PARTY_NOTICES.md`, plus `SHA256SUMS`. The workflow publishes nothing to npm and pushes no image.
+`release.yml` runs on a `v*` tag push. It builds, runs the gate of 12.5 and requires the tag to equal `v` plus the bundle version. The draft attaches only a tarball with `wom.mjs`, its dependency-free bin manifest, `LICENSE` and `THIRD_PARTY_NOTICES.md`, plus `SHA256SUMS`. The workflow publishes nothing to npm and pushes no image. A separate workflow runs when a stable release is published and publishes the matching `server.json` to the MCP Registry using GitHub Actions OIDC after verifying that the npm version and ownership marker are public.
 
-**No document in the repository may show `npx wom` or `npm install wom`.** The npm name `wom` belongs to an unrelated package (1.0.5, "an offline markdown editor for Wechat MP"). The project's package is `word-of-model`, which the owner holds; it installs two commands, `wom` and `word-of-model`, that run the same bundle.
+**Use only `word-of-model` in npm installation instructions.** The npm name `wom` belongs to an unrelated package (1.0.5, "an offline markdown editor for Wechat MP"). The project's package is `word-of-model`, which the owner holds; it installs two commands, `wom` and `word-of-model`, that run the same bundle.
 
 ---
 
@@ -1946,7 +1946,7 @@ The original source census below records the observations at the time of the v0 
 | 3 | The TypeScript 7.0.2 option set of 2.4 as a whole. | 2.4 | `pnpm typecheck` in F. |
 | 4 | That one factory serves both protocol eras over HTTP and stdio, and that `fetch` accepts a rebuilt `Request` with `parsedBody`. Read from the published types and the designers' spikes; not run here. | 5.4 | C's smoke script in both eras. |
 | 5 | That the method list of gate G5 is enough for every client era. | 5.4 | C's smoke; the list is a constant C may extend. |
-| 6 | How MCP hosts other than the SDK's own client pass environment and configuration to a stdio server, and whether each accepts a static header for a remote server (Claude Code does). | 5.5, 6.2 | The manual checklist in `docs/agents.md`. |
+| 6 | How MCP hosts other than the SDK's own client pass environment and configuration to a stdio server, and whether each accepts a static header for a remote server (Claude Code does). | 5.5, 6.2 | The harness setup in `docs/agents.md` and validation results in `docs/distribution.md`. |
 | 7 | commander 15.1.0's default error text. | 6.1 | Suppressed by `exitOverride` and `configureOutput`; E10 puts the marker in flag values. |
 | 8 | The format of GitHub device `user_code` values; the device flow was read from documentation, not exercised. | 8.3 | The follow-up slice. |
 | 9 | The terms of arena.ai and OpenRouter and the licence of LiteLLM, which are taken from the candidate designs' quotations. None is used in v0. | 11.1 | No dependency in v0. |

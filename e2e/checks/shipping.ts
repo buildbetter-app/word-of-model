@@ -7,6 +7,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Registered } from '@wom/contract';
 import { Child, childEnv } from '../support/process.ts';
+import { checkDistribution } from './distribution.ts';
 import { publishRefresh } from './refresh-publish.ts';
 import type { PullHead, RefreshGitHub } from './refresh-publish.ts';
 import { ROOT, REAL_BUNDLE } from '../support/transcript.ts';
@@ -132,6 +133,7 @@ async function checkAdminDocs(root: string): Promise<void> {
 }
 
 try {
+  checkDistribution(ROOT);
   const release = join(scratch, 'release');
   mkdirSync(join(release, 'dist'), { recursive: true });
   copyFileSync(REAL_BUNDLE, join(release, 'dist', 'wom.mjs'));
