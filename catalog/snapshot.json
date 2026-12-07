@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "catalog_version": "2026-12-06.1",
+  "catalog_version": "2026-12-07.1",
   "sources": [
     {
       "id": "models-dev",
       "url": "https://github.com/anomalyco/models.dev",
       "licence": "MIT",
-      "retrieved_on": "2026-12-06",
-      "revision": "0b41ca664ee6410b45e1bb47706c0d4e0c7144d502ed0367e93fd5c890876e3e",
+      "retrieved_on": "2026-12-07",
+      "revision": "4eebead2a427eb47d7bd4b20478b0e1294c516f70febb7c9ef3a5ba220129eda",
       "records_used": 180,
       "records_skipped": 68
     },
@@ -15,7 +15,7 @@
       "id": "registry",
       "url": "https://github.com/buildbetter-app/word-of-model",
       "licence": "MIT",
-      "retrieved_on": "2026-12-06",
+      "retrieved_on": "2026-12-07",
       "revision": "62d81b35a8ddc2735c38653eb85cb2c9d0f75509784e70a4dc810ed69166c299",
       "records_used": 217,
       "records_skipped": 1
@@ -24,8 +24,8 @@
       "id": "terminal-bench",
       "url": "https://github.com/harbor-framework/terminal-bench",
       "licence": "Apache-2.0",
-      "retrieved_on": "2026-12-06",
-      "revision": "0e13f62ec78bac0bd76121e6aa08d94069a4d3b0",
+      "retrieved_on": "2026-12-07",
+      "revision": "e96212a4585c24aaf0fad2f4b6018e9864d16fdf",
       "records_used": 58,
       "records_skipped": 20
     }
@@ -3466,7 +3466,7 @@
       "aliases": [],
       "status": "deprecated",
       "release_date": "2025-08-07",
-      "knowledge_cutoff": "2024-05-30",
+      "knowledge_cutoff": "2024-05-31",
       "context_tokens": 400000,
       "max_output_tokens": 128000,
       "input_modalities": [
@@ -3496,7 +3496,7 @@
       "aliases": [],
       "status": "deprecated",
       "release_date": "2025-08-07",
-      "knowledge_cutoff": "2024-05-30",
+      "knowledge_cutoff": "2024-05-31",
       "context_tokens": 400000,
       "max_output_tokens": 128000,
       "input_modalities": [
