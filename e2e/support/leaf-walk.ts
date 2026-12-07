@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -9,6 +10,9 @@ import {
 } from '@wom/contract';
 import { CANNED_REGISTERED, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import type { ZodType } from '@wom/contract';
+import {
+  LANDING_CONTENT_TYPE, LANDING_REFERRER_POLICY, LANDING_STYLE, landingContentSecurityPolicy, renderLandingPage,
+} from '@wom/contract';
 import { maybeJson, maybeObject } from './canary.ts';
 import { assertToolList, object, parseMcpWire, toolOutput } from './mcp.ts';
 import { ROOT } from './transcript.ts';
@@ -88,11 +92,15 @@ function vocab(value: unknown): void {
   assert(VocabOutput.safeParse(value).success);
 }
 
+const landingPolicy = landingContentSecurityPolicy(createHash('sha256').update(LANDING_STYLE).digest('base64'));
+
 function checkHeaders(headers: Headers): void {
   for (const [name, value] of Object.entries(headers)) {
     let allowed = false;
     switch (name) {
-      case 'content-type': allowed = ['application/json', 'application/json; charset=utf-8', 'text/event-stream', 'text/event-stream; charset=utf-8'].includes(value); break;
+      case 'content-type': allowed = ['application/json', 'application/json; charset=utf-8', 'text/event-stream', 'text/event-stream; charset=utf-8', LANDING_CONTENT_TYPE].includes(value); break;
+      case 'content-security-policy': allowed = value === landingPolicy; break;
+      case 'referrer-policy': allowed = value === LANDING_REFERRER_POLICY; break;
       case 'x-content-type-options': allowed = value === 'nosniff'; break;
       case 'wom-contract': allowed = value === '1'; break;
       case 'cache-control': allowed = ['no-store', 'public, max-age=60', 'public, max-age=3600', 'no-cache, no-transform'].includes(value); break;
@@ -241,9 +249,20 @@ function rest(step: Extract<SavedStep, { surface: 'http' | 'mcp_http' }>, ids: R
     rpc(parseMcpWire(response), maybeObject(maybeJson(request.body)), step, ids);
     return;
   }
+  const path = request.path.split('?')[0];
+  if (step.surface === 'http' && path === '/' && response.status === 200) {
+    // The landing page is the one HTML response. It must be the reviewed page, byte for byte.
+    assert.equal(request.method, 'GET');
+    assert.equal(response.headers['content-type'], LANDING_CONTENT_TYPE);
+    assert.equal(response.headers['content-security-policy'], landingPolicy);
+    assert.equal(response.headers['referrer-policy'], LANDING_REFERRER_POLICY);
+    assert.equal(response.body, renderLandingPage(null), 'The landing page must equal the reviewed page');
+    return;
+  }
+  assert.notEqual(response.headers['content-type'], LANDING_CONTENT_TYPE, 'Only the landing page may be HTML');
+  assert.equal(response.headers['content-security-policy'], undefined);
   const raw = JSON.parse(response.body) as unknown;
   if (response.status >= 400) return void data(ErrorBody, raw, ids);
-  const path = request.path.split('?')[0];
   const auth = () => assert.equal(request.headers.authorization, `Bearer ${maskedToken}`, 'Expected an authenticated owner response');
   switch (path) {
     case '/healthz': data(Health, raw, ids); break;
@@ -337,7 +356,7 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
   assert.equal(exit_code, 0);
 }
 
-const routes = ['/healthz', '/v1/status', '/v1/vocab', '/v1/snapshot', '/v1/lookup', '/v1/benchmarks', '/v1/reviews',
+const routes = ['/', '/healthz', '/v1/status', '/v1/vocab', '/v1/snapshot', '/v1/lookup', '/v1/benchmarks', '/v1/reviews',
   '/v1/reporters', '/v1/reporters/me', '/v1/reporters/me/token', '/mcp', 'unmatched'];
 
 function serviceLog(text: string): void {

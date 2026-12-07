@@ -5,7 +5,7 @@ import { request } from 'node:http';
 import type { IncomingHttpHeaders } from 'node:http';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { ErrorBody } from '@wom/contract';
+import { ErrorBody, LANDING_CONTENT_TYPE } from '@wom/contract';
 import type { ErrorCode } from '@wom/contract';
 
 export const DAY = '2026-01-31';
@@ -23,7 +23,7 @@ export function note(scenario: string, message: string, facts?: unknown): void {
 }
 
 type Wire = { status: number; headers: IncomingHttpHeaders; body: unknown; text: string };
-type HttpInput = { token?: string; data?: unknown; raw?: string; chunked?: boolean; headers?: Record<string, string> };
+type HttpInput = { token?: string; data?: unknown; raw?: string; chunked?: boolean; headers?: Record<string, string>; html?: boolean };
 export type SmokeService = {
   http(method: string, path: string, o?: HttpInput): Promise<Wire>;
   clock(ms: number): Promise<void>;
@@ -41,7 +41,8 @@ function send(port: number, method: string, path: string, headers: Record<string
         try {
           const status = response.statusCode;
           assert.ok(status !== undefined);
-          resolve({ status, headers: response.headers, body: text === '' ? null : JSON.parse(text), text });
+          const html = response.headers['content-type'] === LANDING_CONTENT_TYPE;
+          resolve({ status, headers: response.headers, body: text === '' || html ? null : JSON.parse(text), text });
         } catch (error) { reject(error); }
       });
     });
@@ -104,7 +105,7 @@ export async function withService<T>(scenario: string, db: string, run: (s: Smok
           response: { status: response.status, headers: response.headers, body: response.body },
           status: response.status, ms: Math.round(performance.now() - start),
         });
-        assert.equal(response.headers['content-type'], 'application/json; charset=utf-8');
+        assert.equal(response.headers['content-type'], o.html ? LANDING_CONTENT_TYPE : 'application/json; charset=utf-8');
         assert.equal(response.headers['x-content-type-options'], 'nosniff');
         assert.equal(response.headers['wom-contract'], '1');
         assert.equal(response.headers['access-control-allow-origin'], undefined);

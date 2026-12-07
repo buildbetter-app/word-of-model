@@ -8,6 +8,7 @@ import {
   BenchmarksOutput, EFFORTS, Health, LookupOutput, Registered, ReporterDeleted, ReporterView, ReviewsOutput,
   Snapshot, StatusOutput, SubmitOutput, TASK_TYPES, TokenRotated, VOCAB, VocabOutput, WINDOW_DAYS, WomError,
 } from '@wom/contract';
+import { renderLandingPage } from '@wom/contract';
 import type { ReviewInput } from '@wom/contract';
 import { CANNED_BENCHMARKS, CANNED_LOOKUP, CANNED_STATUS, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import { admin, listen, loadServiceConfig, openStore } from '../src/index.ts';
@@ -552,6 +553,16 @@ async function httpEdges(db: string, proxyDb: string): Promise<void> {
       assert.equal((await s.http('GET', '/healthz', { headers: { host } })).status, 200);
     }
     assert.equal((await s.http('GET', '/v1/status', { headers: { host: 'service.example:444', origin: 'https://trusted.example' } })).status, 200);
+    for (const path of ['/', '/?smoke-marker7=smoke-marker7']) {
+      const page = await s.http('GET', path, { html: true });
+      assert.equal(page.status, 200);
+      assert.equal(page.text, renderLandingPage('https://service.example'));
+      assert.ok(page.text.includes('<code>https://service.example/mcp</code>'));
+      assert.equal(page.headers['cache-control'], 'public, max-age=60');
+      assert.equal(page.headers['referrer-policy'], 'no-referrer');
+    }
+    error(await s.http('POST', '/', { data: {} }), 405, 'method_not_allowed');
+    error(await s.http('GET', '/', { headers: { host: 'outside.example' } }), 403, 'host_not_allowed');
     error(await s.http('GET', '/mcp'), 405, 'method_not_allowed');
     error(await s.http('DELETE', '/mcp'), 405, 'method_not_allowed');
     assert.equal((await s.http('HEAD', '/v1/status')).status, 405);

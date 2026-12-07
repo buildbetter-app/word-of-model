@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   BenchmarksOutput, ErrorBody, Health, LookupOutput, Snapshot, StatusOutput, TOOL_NAMES, VOCAB, VocabOutput,
 } from '@wom/contract';
+import { LANDING_CONTENT_TYPE, landingContentSecurityPolicy, renderLandingPage } from '@wom/contract';
 import { FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import { cliError, cliOK, cliValue, FULL, FULL_FLAGS, httpValue, MODEL, readReviews } from '../support/data.ts';
 import { http } from '../support/http.ts';
@@ -85,6 +87,15 @@ export async function e3(box: Sandbox): Promise<void> {
   const server = await service(box);
   assert.deepEqual(httpValue(await http(box, server.origin, '/healthz'), 200, Health), { ok: true });
   const status = httpValue(await http(box, server.origin, '/v1/status'), 200, StatusOutput);
+  for (const path of ['/', '/?ref=synthetic']) {
+    const page = await http(box, server.origin, path);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers['content-type'], LANDING_CONTENT_TYPE);
+    assert.equal(page.body, renderLandingPage(null));
+    const style = /<style>([^<]*)<\/style>/.exec(page.body)?.[1] ?? '';
+    assert.equal(page.headers['content-security-policy'],
+      landingContentSecurityPolicy(createHash('sha256').update(style).digest('base64')));
+  }
   assert.deepEqual([status.registration, status.identity_modes, status.min_groups], ['open', ['anonymous', 'invite'], 5]);
   for (const path of ['/v1/snapshot', '/v1/vocab']) {
     const reply = await http(box, server.origin, path);

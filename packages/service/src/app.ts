@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { METHODS } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import {
@@ -8,6 +9,9 @@ import {
   WomError, isJsonRequestType, parseInput, parseOutput, toWomError,
 } from '@wom/contract';
 import type { FieldName, McpFetch, ReporterId } from '@wom/contract';
+import {
+  LANDING_CONTENT_TYPE, LANDING_REFERRER_POLICY, LANDING_STYLE, landingContentSecurityPolicy, renderLandingPage,
+} from '@wom/contract';
 import { Hono } from 'hono';
 import type { Context, Handler } from 'hono';
 import type { ZodType } from '@wom/contract';
@@ -213,6 +217,15 @@ export function createApp({ service, config, mcpFetch }: {
     }
   });
 
+  // The landing page is fixed when the service starts. Its query string is ignored and never read.
+  const landingPage = renderLandingPage(config.publicOrigin);
+  const landingPolicy = landingContentSecurityPolicy(createHash('sha256').update(LANDING_STYLE).digest('base64'));
+  route('GET', '/', (c) => {
+    const headers = responseHeaders(c, LANDING_CONTENT_TYPE);
+    headers.set('Content-Security-Policy', landingPolicy);
+    headers.set('Referrer-Policy', LANDING_REFERRER_POLICY);
+    return new Response(landingPage, { status: 200, headers });
+  });
   route('GET', '/healthz', (c) => {
     query(c);
     return respond(c, Health, { ok: true });
