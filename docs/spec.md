@@ -1788,7 +1788,7 @@ wom mcp
 
 `release.yml` runs on a `v*` tag push. It builds, runs the gate of 12.5 and requires the tag to equal `v` plus the bundle version. The draft attaches only a tarball with `wom.mjs`, its dependency-free bin manifest, `LICENSE` and `THIRD_PARTY_NOTICES.md`, plus `SHA256SUMS`. The workflow publishes nothing to npm and pushes no image. A separate workflow runs when a stable release is published and publishes the matching `server.json` to the MCP Registry using GitHub Actions OIDC after verifying that the npm version and ownership marker are public.
 
-**Use only `word-of-model` in npm installation instructions.** The npm name `wom` belongs to an unrelated package (1.0.5, "an offline markdown editor for Wechat MP"). The project's package is `word-of-model`, which the owner holds; it installs two commands, `wom` and `word-of-model`, that run the same bundle.
+**Until `word-of-model` is published on npm, no document in the repository may show an `npx` or `npm install` line for it, and none may ever show one for `wom`.** The npm name `wom` belongs to an unrelated package (1.0.5, "an offline markdown editor for Wechat MP"). The project's package name is `word-of-model`; it installs two commands, `wom` and `word-of-model`, that run the same bundle. An install line for a name nobody has registered would send readers to whoever registers it first.
 
 ---
 

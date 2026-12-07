@@ -25,7 +25,7 @@ claude mcp add --scope user --transport http word-of-model https://word-of-model
 
 The plugin uses `WOM_TOKEN` if set in the environment that starts Claude Code. Leave it unset for public reads. For a manual connection with a token, add `--header "Authorization: Bearer $WOM_TOKEN"` to the command. [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp.md)
 
-For stdio, use `claude mcp add --scope user --transport stdio word-of-model -- npx -y word-of-model mcp`. See [local requirements](#local-stdio).
+For stdio, use `claude mcp add --scope user --transport stdio word-of-model -- node <absolute path>/dist/wom.mjs mcp`. See [local requirements](#local-stdio).
 
 ## Codex CLI
 
@@ -43,7 +43,7 @@ url = "https://word-of-model.com/mcp"
 
 For review access, configure the manual server with `bearer_token_env_var = "WOM_TOKEN"` and set `WOM_TOKEN` before starting Codex. Disable the plugin when switching to the manual server with the same name. [Codex MCP documentation](https://developers.openai.com/codex/mcp/)
 
-For stdio, use `codex mcp add word-of-model -- npx -y word-of-model mcp`. See [local requirements](#local-stdio).
+For stdio, use `codex mcp add word-of-model -- node <absolute path>/dist/wom.mjs mcp`. See [local requirements](#local-stdio).
 
 ## Gemini CLI
 
@@ -59,13 +59,13 @@ For manual setup, add this to `~/.gemini/settings.json`. The same entry in user 
 { "mcpServers": { "word-of-model": { "httpUrl": "https://word-of-model.com/mcp" } } }
 ```
 
-For stdio, use `gemini mcp add --scope user word-of-model npx -y word-of-model mcp`. See [local requirements](#local-stdio). [Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/)
+For stdio, use `gemini mcp add --scope user word-of-model node <absolute path>/dist/wom.mjs mcp`. See [local requirements](#local-stdio). [Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/)
 
 ## Cursor
 
 Add `https://word-of-model.com/mcp` in Cursor’s **Tools & MCP** settings, or put the [plugin’s MCP configuration](../integrations/cursor/mcp.json) in `~/.cursor/mcp.json`. Cursor marketplace approval is pending. To try the repository plugin locally, clone the repository and copy its `integrations/cursor/` directory to `~/.cursor/plugins/local/word-of-model/`. [Cursor plugin repository](https://github.com/cursor/plugins)
 
-For review access, add `"headers": { "Authorization": "Bearer <token>" }` to the server entry in your user MCP settings. For stdio, use `"command": "npx", "args": ["-y", "word-of-model", "mcp"]` in place of the HTTP entry. See [local requirements](#local-stdio).
+For review access, add `"headers": { "Authorization": "Bearer <token>" }` to the server entry in your user MCP settings. For stdio, use `"command": "node", "args": ["<absolute path>/dist/wom.mjs", "mcp"]` in place of the HTTP entry. See [local requirements](#local-stdio).
 
 ## VS Code / GitHub Copilot
 
@@ -77,7 +77,7 @@ For manual setup, run **MCP: Open User Configuration** in the Command Palette an
 { "servers": { "word-of-model": { "type": "http", "url": "https://word-of-model.com/mcp" } } }
 ```
 
-For review access, add `"headers": { "Authorization": "Bearer ${input:wom-token}" }` to the entry and add a top-level `"inputs": [{ "id": "wom-token", "type": "promptString", "description": "Word of Model reporter token", "password": true }]` to the user configuration. VS Code prompts for the secret. For stdio, use `"type": "stdio", "command": "npx", "args": ["-y", "word-of-model", "mcp"]` in place of the HTTP entry. See [local requirements](#local-stdio). [VS Code MCP documentation](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
+For review access, add `"headers": { "Authorization": "Bearer ${input:wom-token}" }` to the entry and add a top-level `"inputs": [{ "id": "wom-token", "type": "promptString", "description": "Word of Model reporter token", "password": true }]` to the user configuration. VS Code prompts for the secret. For stdio, use `"type": "stdio", "command": "node", "args": ["<absolute path>/dist/wom.mjs", "mcp"]` in place of the HTTP entry. See [local requirements](#local-stdio). [VS Code MCP documentation](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
 
 ## Claude Desktop
 
@@ -93,10 +93,10 @@ In a terminal with the CLI installed, run `wom --url https://word-of-model.com r
 
 ## Local stdio
 
-Install Node 24.15 or later. The local server starts with `npx -y word-of-model mcp`. In harnesses that use an `mcpServers` JSON object, configure it like this:
+The CLI is not on npm yet. Build the bundle from source with Node 24.15 or later (see the [README](../README.md#quick-start)). The local server starts with `node <absolute path>/dist/wom.mjs mcp`. In harnesses that use an `mcpServers` JSON object, configure it like this:
 
 ```json
-{ "mcpServers": { "word-of-model": { "command": "npx", "args": ["-y", "word-of-model", "mcp"] } } }
+{ "mcpServers": { "word-of-model": { "command": "node", "args": ["<absolute path>/dist/wom.mjs", "mcp"] } } }
 ```
 
 With a source build, use `"command": "node", "args": ["<absolute path>/dist/wom.mjs", "mcp"]`.
