@@ -8,7 +8,7 @@ Public aggregates omit individual reviews and reporter or group identifiers. Eac
 
 One build produces the `wom` CLI, the `wom mcp` stdio server, and the `wom serve` HTTP service (REST and Streamable HTTP MCP). Catalog and benchmark commands work offline. Review commands use only a service origin you configure.
 
-Build from source and run your own service for reviews, since v0 has no hosted instance, npm release, published container image, or GitHub sign-in for reporters.
+A public instance runs at `https://word-of-model.com` (MCP over Streamable HTTP at `https://word-of-model.com/mcp`). The CLI still has no built-in service URL: you choose which instance to trust and configure it explicitly. Build the CLI from source for now, since v0 has no npm release, published container image, or GitHub sign-in for reporters. You can also run your own service.
 
 ## Quick start
 
