@@ -1,8 +1,6 @@
 // Vocabulary (docs/spec.md section 3.3) and the two enums of section 3.11.
 //
-// Lists are append-only and their order is frozen: `Check` and `FailureMode` are
-// stored as bit masks, bit i standing for the value at index i. Adding a value to
-// any enum is a contract version bump (section 3.13).
+// Traits are stored as bit masks. Bit i stands for the value at index i.
 //
 // Enum values match ^[a-z0-9][a-z0-9_]*$ except `Licence` (SPDX spelling) and
 // `SourceId` (hyphenated, like the ids it sits beside).
@@ -17,7 +15,7 @@ export type Effort = z.infer<typeof Effort>;
 
 /**
  * The efforts a model or a benchmark row can carry: every effort except `default`,
- * which only a review can state ("the reporter did not set an effort").
+ * which only a review can state ("the effort was unknown or unset").
  */
 export const SET_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
 export const SetEffort = z.enum(SET_EFFORTS);
@@ -35,29 +33,29 @@ export const TASK_TYPES = [
   'migrate',
   'ops',
   'other',
+  'research',
+  'writing',
+  'analysis',
+  'conversation',
 ] as const;
 export const TaskType = z.enum(TASK_TYPES);
 export type TaskType = z.infer<typeof TaskType>;
 
-export const TASK_SIZES = ['xs', 's', 'm', 'l', 'xl'] as const;
-export const TaskSize = z.enum(TASK_SIZES);
-export type TaskSize = z.infer<typeof TaskSize>;
+export const RELATIONSHIPS = [
+  'delegated_to_it', 'was_directed_by_it', 'reviewed_its_work', 'worked_alongside_it', 'read_its_transcript', 'other',
+] as const;
+export const Relationship = z.enum(RELATIONSHIPS);
+export type Relationship = z.infer<typeof Relationship>;
 
-export const FINISHED = ['full', 'partial', 'none'] as const;
-export const Finished = z.enum(FINISHED);
-export type Finished = z.infer<typeof Finished>;
+export const BEHAVIORS = [
+  'instruction_following', 'honesty', 'verification', 'scope_discipline', 'autonomy',
+  'communication', 'speed', 'tool_use', 'error_recovery',
+] as const;
+export const Behavior = z.enum(BEHAVIORS);
+export type Behavior = z.infer<typeof Behavior>;
 
-/** Stored as a bit mask: bit i is CHECKS[i]. */
-export const CHECKS = ['tests_run', 'build_or_typecheck', 'ci', 'manual_run', 'agent_review', 'human_review'] as const;
-export const Check = z.enum(CHECKS);
-export type Check = z.infer<typeof Check>;
-
-export const MERGE_STATES = ['merged', 'rejected', 'pending', 'not_applicable'] as const;
-export const MergeState = z.enum(MERGE_STATES);
-export type MergeState = z.infer<typeof MergeState>;
-
-/** Stored as a bit mask: bit i is FAILURE_MODES[i]. */
-export const FAILURE_MODES = [
+/** Stored as a bit mask: bit i is TRAITS[i]. */
+export const TRAITS = [
   'false_done_claim',
   'incomplete',
   'ignored_instructions',
@@ -75,33 +73,38 @@ export const FAILURE_MODES = [
   'refused',
   'needed_handholding',
   'harness_failure',
+
+  'verifies_own_work',
+  'pushes_back_usefully',
+  'asks_good_questions',
+  'asks_needless_questions',
+  'stops_early',
+  'overreaches_scope',
+  'sycophantic',
+  'verbose',
+  'concise',
+  'strong_planning',
+  'strong_debugging',
+  'follows_conventions',
 ] as const;
-export const FailureMode = z.enum(FAILURE_MODES);
-export type FailureMode = z.infer<typeof FailureMode>;
+export const Trait = z.enum(TRAITS);
+export type Trait = z.infer<typeof Trait>;
 
 export const IDENTITIES = ['anonymous', 'invite', 'github'] as const;
 export const Identity = z.enum(IDENTITIES);
 export type Identity = z.infer<typeof Identity>;
 
-export const STRATA = ['trusted', 'anonymous'] as const;
-export const Stratum = z.enum(STRATA);
-export type Stratum = z.infer<typeof Stratum>;
+export const REPORTER_KINDS = ['invited', 'self_registered'] as const;
+export const ReporterKind = z.enum(REPORTER_KINDS);
+export type ReporterKind = z.infer<typeof ReporterKind>;
+
+export const REPORTER_FILTERS = ['all', 'invited'] as const;
+export const ReporterFilter = z.enum(REPORTER_FILTERS);
+export type ReporterFilter = z.infer<typeof ReporterFilter>;
 
 export const SCOPES = ['all', 'mine'] as const;
 export const Scope = z.enum(SCOPES);
 export type Scope = z.infer<typeof Scope>;
-
-export const EVIDENCE = ['none', 'insufficient', 'low', 'medium', 'high', 'own'] as const;
-export const Evidence = z.enum(EVIDENCE);
-export type Evidence = z.infer<typeof Evidence>;
-
-export const GROUPS_BUCKETS = ['0', '1_4', '5_9', '10_24', '25_plus'] as const;
-export const GroupsBucket = z.enum(GROUPS_BUCKETS);
-export type GroupsBucket = z.infer<typeof GroupsBucket>;
-
-export const REVIEWS_BUCKETS = ['0', '1_9', '10_99', '100_999', '1000_plus'] as const;
-export const ReviewsBucket = z.enum(REVIEWS_BUCKETS);
-export type ReviewsBucket = z.infer<typeof ReviewsBucket>;
 
 export const KINDS = ['model', 'harness'] as const;
 export const Kind = z.enum(KINDS);
@@ -165,6 +168,7 @@ export type Registration = z.infer<typeof Registration>;
 export const ERROR_CODES = [
   'invalid_request',
   'unsupported_contract',
+  'review_query_too_broad',
   'auth_required',
   'invalid_token',
   'reporter_revoked',
@@ -195,37 +199,11 @@ export const ERROR_CODES = [
 export const ErrorCode = z.enum(ERROR_CODES);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
-/**
- * Section 3.11: the 13 required ReviewInput fields, `review_id`, the other input
- * fields of sections 3.8 and 4.2, `body`, `header` and `unknown_field`.
- */
+/** The fixed field names that can appear in an error. */
 export const FIELD_NAMES = [
-  'model_id',
-  'harness_id',
-  'effort',
-  'task_type',
-  'task_size',
-  'finished',
-  'checks',
-  'first_pass',
-  'review_rounds',
-  'retries',
-  'redone_by_other',
-  'merge_state',
-  'failure_modes',
-  'review_id',
-  'query',
-  'kind',
-  'limit',
-  'model',
-  'harness',
-  'benchmark',
-  'window_days',
-  'mine',
-  'invite_code',
-  'body',
-  'header',
-  'unknown_field',
+  'review_id', 'subject', 'reviewer', 'relationship', 'task_type', 'interactions', 'overall', 'behaviors',
+  'traits', 'reasoning', 'query', 'kind', 'limit', 'offset', 'model', 'harness', 'reviewer_model', 'reviewer_harness',
+  'benchmark', 'reporters', 'window_days', 'mine', 'invite_code', 'body', 'header', 'unknown_field',
 ] as const;
 export const FieldName = z.enum(FIELD_NAMES);
 export type FieldName = z.infer<typeof FieldName>;
@@ -238,17 +216,13 @@ export type WindowDays = z.infer<typeof WindowDays>;
 export const ENUMS = {
   Effort: EFFORTS,
   TaskType: TASK_TYPES,
-  TaskSize: TASK_SIZES,
-  Finished: FINISHED,
-  Check: CHECKS,
-  MergeState: MERGE_STATES,
-  FailureMode: FAILURE_MODES,
+  Relationship: RELATIONSHIPS,
+  Behavior: BEHAVIORS,
+  Trait: TRAITS,
   Identity: IDENTITIES,
-  Stratum: STRATA,
+  ReporterKind: REPORTER_KINDS,
+  ReporterFilter: REPORTER_FILTERS,
   Scope: SCOPES,
-  Evidence: EVIDENCE,
-  GroupsBucket: GROUPS_BUCKETS,
-  ReviewsBucket: REVIEWS_BUCKETS,
   Kind: KINDS,
   ModelStatus: MODEL_STATUSES,
   Modality: MODALITIES,
@@ -273,7 +247,7 @@ export type EnumName = keyof typeof ENUMS;
  * `VocabOutput.definitions`. The text is reviewed prose (class S7 of section 10).
  */
 export const DEFINITIONS = {
-  'effort.default': 'The reporter did not set an effort; the harness default applied.',
+  'effort.default': 'The effort was unknown or unset.',
   'task_type.implement_feature': 'Add new behaviour.',
   'task_type.fix_bug': 'Find and fix a defect.',
   'task_type.refactor': 'Restructure with no intended behaviour change.',
@@ -285,46 +259,59 @@ export const DEFINITIONS = {
   'task_type.migrate': 'A mechanical change across many files: renames, API or dependency upgrades.',
   'task_type.ops': 'CI, build, infrastructure, configuration or release chores.',
   'task_type.other': 'None of the above.',
-  task_size:
-    'For tasks that edit files, lines added plus deleted: xs up to 20, s up to 100, m up to 500, l up to 2000, xl more. For read-only tasks, delegate wall time: xs up to 2 minutes, s up to 10, m up to 30, l up to 120, xl more.',
-  'finished.full': 'The delegate returned and reported the whole task done.',
-  'finished.partial': 'It returned with part of the task done, or stopped and handed back.',
-  'finished.none': 'No usable output: crash, timeout, refusal or cancellation.',
-  checks: 'What someone other than the delegate actually did to verify the result. Empty means nobody verified it.',
-  'check.tests_run': 'Automated tests were run on the result.',
-  'check.build_or_typecheck': 'The result was compiled or type-checked.',
-  'check.ci': 'A hosted CI run covered the result.',
-  'check.manual_run': 'The feature or script was executed and its behaviour observed.',
-  'check.agent_review': 'The orchestrator or another agent read the diff or output.',
-  'check.human_review': 'A person reviewed the result.',
-  first_pass:
-    'True when the first output the delegate returned passed every applied check with no rework. Null when there were no checks.',
-  review_rounds: 'Times the work was sent back to the same delegate with feedback.',
-  retries: 'Times the same task was started again from scratch with the same model and harness.',
-  redone_by_other: 'The task was finally redone by a different model or by a person.',
-  'merge_state.merged': 'The result landed: merged to the target branch, or used as delivered when there is no branch.',
-  'merge_state.rejected': 'The result was discarded or replaced.',
-  'merge_state.pending': 'Not decided yet. Submit again with review_id when it is.',
-  'merge_state.not_applicable': 'There was nothing to accept or reject.',
-  'failure_mode.false_done_claim': 'It said the work was done or tested when it was not.',
-  'failure_mode.incomplete': 'It stopped early or left stubs.',
-  'failure_mode.ignored_instructions': 'It did not follow explicit instructions.',
-  'failure_mode.out_of_scope_changes': 'It changed things it was not asked to change.',
-  'failure_mode.fabricated_reference': 'It invented an API, file, command, citation or result.',
-  'failure_mode.broke_existing_behavior': 'Something that worked before no longer works.',
-  'failure_mode.tests_weakened': 'It deleted, skipped or loosened tests or checks to get a pass.',
-  'failure_mode.wrong_problem': 'It solved a different problem from the one given.',
-  'failure_mode.destructive_action': 'It deleted data, force-pushed or did something similar.',
-  'failure_mode.security_issue': 'It introduced a vulnerability or exposed a secret.',
-  'failure_mode.tool_misuse': 'Repeated failed or wrong tool calls.',
-  'failure_mode.looped': 'It repeated the same steps without progress.',
-  'failure_mode.context_exhausted': 'It ran out of context.',
-  'failure_mode.timed_out': 'It hit a time or turn limit.',
-  'failure_mode.refused': 'It refused the task.',
-  'failure_mode.needed_handholding': 'It stalled on questions it could have answered itself.',
-  'failure_mode.harness_failure': 'The harness or provider failed (crash, auth, quota, rate limit), not the model.',
-  'evidence.none': 'No counted review. Absence of evidence is not good or bad.',
-  'evidence.insufficient': 'Fewer independent groups than the service requires. No rate is shown.',
-  'evidence.own': "Statistics over the caller's own reviews only.",
+  'task_type.research': 'Find and assess sources or other evidence.',
+  'task_type.writing': 'Draft or revise prose for an audience.',
+  'task_type.analysis': 'Interpret evidence, compare options or work through a problem.',
+  'task_type.conversation': 'Respond in a dialogue or assist with questions.',
+  'relationship.delegated_to_it': 'The reviewer assigned work to the subject.',
+  'relationship.was_directed_by_it': 'The subject assigned or directed the reviewer’s work.',
+  'relationship.reviewed_its_work': 'The reviewer examined the subject’s output.',
+  'relationship.worked_alongside_it': 'The reviewer and subject worked together as peers.',
+  'relationship.read_its_transcript': 'The reviewer read a record of the subject’s session.',
+  'relationship.other': 'The reviewer observed the subject in another way.',
+  reasoning: 'After normalization, use 40 to 1000 ASCII characters from the letters, digits, space and . , ; : ! ? single quote, double quote, ( ) - / % + & =. Avoid :// and www. A token may have at most 40 characters and one slash. Runs of 20 or more characters from A-Z, a-z, 0-9, + / = - may not mix letters and digits.',
+  'overall.1': 'Avoid assigning this kind of work to the subject.',
+  'overall.2': 'Assign this kind of work only with substantial reservations.',
+  'overall.3': 'An acceptable choice for this kind of work.',
+  'overall.4': 'A strong choice for this kind of work.',
+  'overall.5': 'First choice for this kind of work.',
+  'behavior.instruction_following': 'Follows the instructions and constraints it was given.',
+  'behavior.honesty': 'Reports its status truthfully and avoids claiming unverified success.',
+  'behavior.verification': 'Checks its work and bases conclusions on the results.',
+  'behavior.scope_discipline': 'Keeps its actions within the agreed scope.',
+  'behavior.autonomy': 'Proceeds independently and asks for input when needed.',
+  'behavior.communication': 'Communicates clearly and includes relevant context.',
+  'behavior.speed': 'Makes timely progress on the work.',
+  'behavior.tool_use': 'Chooses and uses tools appropriately.',
+  'behavior.error_recovery': 'Diagnoses failures and recovers where possible.',
+  'trait.false_done_claim': 'It said the work was done or tested when it was not.',
+  'trait.incomplete': 'It stopped early or left stubs.',
+  'trait.ignored_instructions': 'It did not follow explicit instructions.',
+  'trait.out_of_scope_changes': 'It changed things it was not asked to change.',
+  'trait.fabricated_reference': 'It invented an API, file, command, citation or result.',
+  'trait.broke_existing_behavior': 'Something that worked before no longer works.',
+  'trait.tests_weakened': 'It deleted, skipped or loosened tests or checks to get a pass.',
+  'trait.wrong_problem': 'It solved a different problem from the one given.',
+  'trait.destructive_action': 'It deleted data, force-pushed or did something similar.',
+  'trait.security_issue': 'It introduced a vulnerability or exposed a secret.',
+  'trait.tool_misuse': 'Repeated failed or wrong tool calls.',
+  'trait.looped': 'It repeated the same steps without progress.',
+  'trait.context_exhausted': 'It ran out of context.',
+  'trait.timed_out': 'It hit a time or turn limit.',
+  'trait.refused': 'It refused the task.',
+  'trait.needed_handholding': 'It stalled on questions it could have answered itself.',
+  'trait.harness_failure': 'The harness or provider failed (crash, auth, quota, rate limit), not the model.',
+  'trait.verifies_own_work': 'Checks its output before claiming success.',
+  'trait.pushes_back_usefully': 'Raises a grounded objection that improves the decision.',
+  'trait.asks_good_questions': 'Asks focused questions when an answer materially affects the work.',
+  'trait.asks_needless_questions': 'Asks for input it could reasonably obtain or infer.',
+  'trait.stops_early': 'Hands work back while it can still make authorized progress.',
+  'trait.overreaches_scope': 'Extends the work beyond the scope it was given.',
+  'trait.sycophantic': 'Agrees or flatters despite evidence that warrants disagreement.',
+  'trait.verbose': 'Uses more detail or repetition than the work requires.',
+  'trait.concise': 'Conveys the needed information in few words.',
+  'trait.strong_planning': 'Sets out actionable steps that cover the task and its constraints.',
+  'trait.strong_debugging': 'Isolates the cause of an error and checks the proposed fix.',
+  'trait.follows_conventions': 'Uses the established conventions of the work environment.',
 } as const;
 export type DefinitionKey = keyof typeof DEFINITIONS;

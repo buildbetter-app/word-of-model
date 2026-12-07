@@ -4,7 +4,7 @@ import type { IncomingMessage } from 'node:http';
 import {
   AUTH_FAILURES_PER_PREFIX_PER_HOUR, BenchmarksInput, BenchmarksOutput, CONTRACT_VERSION, ErrorBody, Health,
   HTTP_STATUS, LookupInput, LookupOutput, MCP_BODY_MAX_BYTES, READS_PER_PREFIX_PER_MINUTE,
-  REST_BODY_MAX_BYTES, RegisterInput, Registered, ReporterDeleted, ReporterView, ReviewInput, ReviewsInput,
+  REST_BODY_MAX_BYTES, RegisterInput, Registered, ReporterDeleted, ReporterView, REVIEW_QUERY_FIELDS, ReviewDeleted, ReviewId, ReviewInput, ReviewsInput,
   ReviewsOutput, Snapshot, StatusOutput, SubmitOutput, TokenRotateInput, TokenRotated, VOCAB, VocabOutput,
   WomError, isJsonRequestType, parseInput, parseOutput, toWomError,
 } from '@wom/contract';
@@ -68,7 +68,7 @@ function query(c: Ctx, allowed: readonly FieldName[] = []): Record<string, unkno
     const field = allowed.find((field) => key === (field === 'query' ? 'q' : field));
     if (field === undefined) throw new WomError('invalid_request', { fields: ['unknown_field'] });
     if (Object.hasOwn(parsed, field)) throw new WomError('invalid_request', { fields: [field] });
-    if ((field === 'limit' || field === 'window_days') && /^(0|[1-9]\d*)$/.test(value)) {
+    if ((field === 'limit' || field === 'window_days' || field === 'offset') && /^(0|[1-9]\d*)$/.test(value)) {
       parsed[field] = Number(value);
     } else if (field === 'mine' && (value === 'true' || value === 'false')) {
       parsed[field] = value === 'true';
@@ -176,7 +176,8 @@ export function createApp({ service, config, mcpFetch }: {
   app.onError((error, c) => failure(c, error));
   app.use('*', async (c, next) => {
     const start = performance.now();
-    const path = c.req.path;
+    const requestPath = c.req.path;
+    const path = /^\/v1\/reviews\/[^/]+$/.test(requestPath) ? '/v1/reviews/:review_id' : requestPath;
     const methods = routes.get(path);
     try {
       c.set('private', c.req.raw.headers.has('authorization') || privateRoutes.has(path) || path === '/v1/reviews');
@@ -251,7 +252,7 @@ export function createApp({ service, config, mcpFetch }: {
     return respond(c, BenchmarksOutput, await publicBackend.getBenchmarks(input));
   });
   route('GET', '/v1/reviews', async (c) => {
-    const input = parseInput(ReviewsInput, query(c, ['model', 'harness', 'effort', 'task_type', 'window_days', 'mine']));
+    const input = parseInput(ReviewsInput, query(c, REVIEW_QUERY_FIELDS));
     const backend = input.mine === true ? service.backendFor(authenticate(c)) : publicBackend;
     return respond(c, ReviewsOutput, await backend.getReviews(input));
   });
@@ -262,6 +263,13 @@ export function createApp({ service, config, mcpFetch }: {
     const result = runtime.submit(caller, input, c.req.header('idempotency-key'));
     return respond(c, SubmitOutput, result.output, result.created ? 201 : 200);
   });
+  route('DELETE', '/v1/reviews/:review_id', (c) => {
+    const caller = requireCaller(authenticate(c));
+    query(c);
+    const id = ReviewId.safeParse(c.req.param('review_id'));
+    if (!id.success) throw new WomError('unknown_review');
+    return respond(c, ReviewDeleted, runtime.removeReview(caller, id.data));
+  }, true);
   route('POST', '/v1/reporters', (c) => {
     query(c);
     const body = json(c);

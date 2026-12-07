@@ -61,7 +61,7 @@ if (command === 'serve') {
     }
     const registered = req.method === 'POST' && req.url === '/v1/reporters';
     res.writeHead(registered ? 201 : 200, {
-      'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'wom-contract': '1',
+      'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'wom-contract': '2',
       'cache-control': registered ? 'no-store' : 'public, max-age=60',
     }).end(JSON.stringify(registered ? CANNED_REGISTERED : { ok: true }));
   });
@@ -88,7 +88,7 @@ if (command === 'serve') {
     await assert.rejects(fetch(`http://${target.host}:${target.port}/healthz`), { cause: new Error('network_disabled') });
   }
   json({
-    contract: 1, version: identity.version, catalog_version: FIXTURE_SNAPSHOT.catalog_version,
+    contract: 2, version: identity.version, catalog_version: FIXTURE_SNAPSHOT.catalog_version,
     url_configured: false, service_origin: null, url_source: 'none', token_stored: false, service: null,
   });
 } else throw new Error('Unsupported harness self-test command');

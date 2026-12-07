@@ -1,6 +1,6 @@
 // @wom/contract: identifier grammars, enums and their definitions, the closed URL
 // list, limits, entity and operation schemas, error codes, the Backend interface
-// and agent-facing prose. No I/O. No aggregation, normalisation or matching logic.
+// and agent-facing prose. No I/O, aggregation or catalog matching. Review input normalization is part of the contract.
 
 export * from './grammar.ts';
 export * from './vocab.ts';

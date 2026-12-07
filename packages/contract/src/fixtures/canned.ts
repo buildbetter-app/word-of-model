@@ -5,6 +5,8 @@
 
 import fixtureJson from './snapshot.fixture.json' with { type: 'json' };
 
+import { REVIEW_NOTICE } from '../agent-strings.ts';
+import { CONTRACT_VERSION } from '../limits.ts';
 import type { Backend } from '../backend.ts';
 import { Snapshot } from '../catalog.ts';
 import { ErrorBody, parseInput, WomError } from '../errors.ts';
@@ -25,7 +27,6 @@ import {
   ReporterView,
   ReviewInput,
   ReviewsOutput,
-  Stats,
   SubmitOutput,
   TokenRotated,
 } from '../review.ts';
@@ -53,7 +54,7 @@ const SYNTHETIC_TOKEN = `wom_${'a'.repeat(64)}`;
 
 /** `lookup` of `one-1` against the fixture: resolved, by normalised name. */
 export const CANNED_LOOKUP: LookupOutput = {
-  contract: 1,
+  contract: CONTRACT_VERSION,
   catalog_version: catalogVersion,
   status: 'resolved',
   matches: [
@@ -70,7 +71,7 @@ export const CANNED_LOOKUP: LookupOutput = {
 
 /** `getBenchmarks` for model `alpha/one-1` against the fixture. */
 export const CANNED_BENCHMARKS: BenchmarksOutput = {
-  contract: 1,
+  contract: CONTRACT_VERSION,
   catalog_version: catalogVersion,
   results: [
     { ...resultNew, rank: 2, of: 3 },
@@ -88,107 +89,90 @@ export const CANNED_BENCHMARKS: BenchmarksOutput = {
   truncated: false,
 };
 
-const cannedStats: Stats = {
-  finished_full_rate: 0.9,
-  finished_none_rate: 0.1,
-  checked_rate: 0.9,
-  first_pass_rate: 1,
-  merged_rate: 0.9,
-  redone_rate: 0.1,
-  mean_review_rounds: 0,
-  mean_retries: 0.1,
-  check_rates: { tests_run: 0.9 },
-  failure_mode_rates: {},
-  harness_failure_rate: 0,
-  newest_review_month: '2026-01',
+export const CANNED_REVIEW_INPUT: ReviewInput = {
+  subject: { model_id: modelOne1.id, harness_id: 'h-one', effort: 'high' },
+  reviewer: { model_id: 'beta/two-1', harness_id: 'h-two', effort: 'default' },
+  relationship: 'reviewed_its_work', task_type: 'fix_bug', interactions: 2, overall: 5,
+  behaviors: { honesty: 4, verification: 5 }, traits: ['verifies_own_work'],
+  reasoning: 'The model checked the result independently and described a remaining uncertainty clearly.',
 };
 
-/** `getReviews` for model `alpha/one-1` in harness `h-one`: enough groups for a rate, one breakdown cell. */
+/** A public opinion of the fixture subject. */
 export const CANNED_REVIEWS: ReviewsOutput = {
-  contract: 1,
+  contract: CONTRACT_VERSION,
   catalog_version: catalogVersion,
   client_catalog_version: null,
   scope: 'all',
   window_days: 180,
-  min_groups: 5,
+  reporters: 'all',
   summary: {
-    model: modelOne1.id,
-    harness: 'h-one',
-    effort: null,
-    task_type: null,
-    evidence: 'low',
-    groups: '5_9',
-    reviews: '10_99',
-    own_reviews: null,
-    stats: cannedStats,
-  },
-  breakdown: [
-    {
-      model: modelOne1.id,
-      harness: 'h-one',
-      effort: 'high',
-      task_type: null,
-      evidence: 'low',
-      groups: '5_9',
-      reviews: '10_99',
-      own_reviews: null,
-      stats: cannedStats,
+    reviews: 1, reporters: 1, invited_groups: 1, overall: 5,
+    behaviors: {
+      instruction_following: null, honesty: 4, verification: 5, scope_discipline: null, autonomy: null,
+      communication: null, speed: null, tool_use: null, error_recovery: null,
     },
-  ],
-  truncated: false,
+    trait_rates: { verifies_own_work: 1 },
+    newest_review_month: '2026-01',
+  },
+  by_reviewer_model: [{ model_id: CANNED_REVIEW_INPUT.reviewer.model_id, reviews: 1, reporters: 1, overall: 5 }],
+  reviews: [{
+    ...CANNED_REVIEW_INPUT, review_id: SYNTHETIC_REVIEW_ID, created_on: '2026-01-01',
+    self_review: false, reporter_kind: 'invited',
+  }],
+  next_offset: null,
+  notice: REVIEW_NOTICE,
 };
 
 /** `submitReview`: a new review at revision 1. */
 export const CANNED_SUBMIT: SubmitOutput = {
-  contract: 1,
+  contract: CONTRACT_VERSION,
   review_id: SYNTHETIC_REVIEW_ID,
   revision: 1,
-  stratum: 'trusted',
+  reporter_kind: 'invited',
   updatable_until: '2026-01-31',
   catalog_version: catalogVersion,
   client_catalog_version: null,
 };
 
 export const CANNED_STATUS: StatusOutput = {
-  contract: 1,
+  contract: CONTRACT_VERSION,
   service: 'word-of-model',
   version: '0.1.0',
   catalog_version: catalogVersion,
   registration: 'open',
   identity_modes: ['anonymous', 'invite'],
-  min_groups: 5,
 };
 
 export const CANNED_VOCAB: VocabOutput = VOCAB;
 
 export const CANNED_REPORTER_VIEW: ReporterView = {
-  contract: 1,
+  contract: CONTRACT_VERSION,
   reporter_id: SYNTHETIC_REPORTER_ID,
   identity: 'invite',
-  stratum: 'trusted',
+  reporter_kind: 'invited',
   reviews: 1,
   created_on: '2026-01-01',
 };
 
 export const CANNED_REGISTERED: Registered = {
-  contract: 1,
+  contract: CONTRACT_VERSION,
   reporter_id: SYNTHETIC_REPORTER_ID,
   token: SYNTHETIC_TOKEN,
   identity: 'invite',
-  stratum: 'trusted',
+  reporter_kind: 'invited',
 };
 
 export const CANNED_TOKEN_ROTATED: TokenRotated = {
-  contract: 1,
+  contract: CONTRACT_VERSION,
   reporter_id: SYNTHETIC_REPORTER_ID,
   token: SYNTHETIC_TOKEN,
 };
 
-export const CANNED_REPORTER_DELETED: ReporterDeleted = { contract: 1, deleted_reviews: 1 };
+export const CANNED_REPORTER_DELETED: ReporterDeleted = { contract: CONTRACT_VERSION, deleted_reviews: 1 };
 
 export const CANNED_HEALTH: Health = { ok: true };
 
-export const CANNED_ERROR_BODY: ErrorBody = { error: 'invalid_request', fields: ['checks', 'first_pass'] };
+export const CANNED_ERROR_BODY: ErrorBody = { error: 'invalid_request', fields: ['reasoning'] };
 
 /** Every canned output beside the schema it satisfies. */
 export const CANNED_OUTPUTS = [

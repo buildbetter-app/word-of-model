@@ -4,7 +4,7 @@
 import type { GroupSlug, ReporterId } from './grammar.ts';
 import type { BenchmarksInput, BenchmarksOutput, LookupInput, LookupOutput, ReviewsInput } from './ops.ts';
 import type { ReviewInput, ReviewsOutput, SubmitOutput } from './review.ts';
-import type { Identity, Stratum } from './vocab.ts';
+import type { Identity, ReporterKind } from './vocab.ts';
 
 /**
  * The four operations. Every method rejects only with WomError.
@@ -24,7 +24,7 @@ export const OPERATIONS = ['lookup', 'getBenchmarks', 'getReviews', 'submitRevie
 export type Operation = (typeof OPERATIONS)[number];
 
 /** An authenticated reporter, as the service passes it to a backend. */
-export type Caller = { reporter_id: ReporterId; identity: Identity; stratum: Stratum; group: GroupSlug | null };
+export type Caller = { reporter_id: ReporterId; identity: Identity; reporter_kind: ReporterKind; group: GroupSlug | null };
 
 /** What the service concluded from the `Authorization` header. */
 export type AuthState = 'none' | 'valid' | 'invalid' | 'revoked';

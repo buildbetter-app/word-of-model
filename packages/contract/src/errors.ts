@@ -77,6 +77,7 @@ function sortFields(fields: readonly FieldName[]): FieldName[] {
 export const HTTP_STATUS = {
   invalid_request: 400,
   unsupported_contract: 400,
+  review_query_too_broad: 400,
   auth_required: 401,
   invalid_token: 401,
   reporter_revoked: 403,
@@ -109,6 +110,7 @@ export const HTTP_STATUS = {
 export const EXIT_CODE = {
   invalid_request: 2,
   unsupported_contract: 4,
+  review_query_too_broad: 2,
   auth_required: 5,
   invalid_token: 5,
   reporter_revoked: 5,

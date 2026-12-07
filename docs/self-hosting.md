@@ -64,9 +64,8 @@ Flags override the corresponding environment variables. Invalid settings stop st
 | `WOM_TRUSTED_PROXY_HOPS` | unset | Required when binding off loopback. Set `0` for no proxy or `1` to `5` for trusted hops. |
 | `WOM_ALLOWED_ORIGINS` | empty | Comma-separated allow-list for requests that send an `Origin` header. There is no CORS support. |
 | `WOM_REGISTRATION` | `open` | `open` permits anonymous and invited reporters; `invite` requires a code; `closed` disables new registration. |
-| `WOM_MIN_GROUPS` | `5` | Independent trusted groups required for rates (1–10). Keep at least five for public use. |
-| `WOM_ANON_DAILY_REVIEW_CAP` | `5000` | Global anonymous write cap per UTC day (0–1,000,000). |
-| `WOM_REVIEWS_CACHE_TTL_S` | `60` | Seconds to cache public aggregates (0–3600). `mine` is never cached. |
+| `WOM_ANON_DAILY_REVIEW_CAP` | `5000` | Global cap on new self-registered reviews per UTC day (0–1,000,000). |
+| `WOM_REVIEWS_CACHE_TTL_S` | `60` | Seconds to cache public review responses (0–3600). `mine` is never cached. |
 
 Both public origin and proxy hops must be set in the container. An unset `WOM_PUBLIC_ORIGIN` exits 2. See the [HTTP contract](spec.md#4-http-api) for routes, limits, and cache rules.
 
@@ -80,11 +79,19 @@ node dist/wom.mjs admin --db ./wom-data/wom.sqlite invite list
 node dist/wom.mjs admin --db ./wom-data/wom.sqlite reporter list
 # Set reporter_id to the intended ID from the list before running these two commands.
 node dist/wom.mjs admin --db ./wom-data/wom.sqlite reporter set-group "$reporter_id" review-team
+node dist/wom.mjs admin --db ./wom-data/wom.sqlite hide-review "$review_id"
+node dist/wom.mjs admin --db ./wom-data/wom.sqlite unhide-review "$review_id"
 node dist/wom.mjs admin --db ./wom-data/wom.sqlite reporter revoke "$reporter_id"
 node dist/wom.mjs admin --db ./wom-data/wom.sqlite backup ./wom-data/wom-backup.sqlite
 ```
 
+Set `review_id` to the id on the individual review before running the moderation commands. A hidden review leaves public reads and summaries immediately. Its owner can still see it through `mine`.
+
 An invite code is printed once. Give it only to the intended reporter. A group's reporters share one vote in public aggregates. Use `none` as the group to remove a group assignment. Revocation excludes the reporter's reviews from the next public answer. Take backups with the command above so the copy includes SQLite's committed WAL state. To restore, stop the service, keep the old files separately, restore the backup, then restart.
+
+## Upgrade from schema 001
+
+Back up the database with the running version before upgrading. On startup the new service applies migration 002, discards legacy delegation reviews and preserves reporter tokens and invitations. Remove `WOM_MIN_GROUPS` from the service environment if it was set. Upgrade local clients with the service to use contract 2. Admin commands require the database to have the current schema.
 
 ## Draft releases
 

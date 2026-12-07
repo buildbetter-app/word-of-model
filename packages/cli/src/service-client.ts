@@ -7,6 +7,7 @@ import {
   HTTP_TIMEOUT_MS,
   Registered,
   ReporterDeleted,
+  ReviewDeleted,
   ReporterView,
   REVIEWS_RESPONSE_MAX_BYTES,
   SERVICE_RESPONSE_MAX_BYTES,
@@ -14,12 +15,12 @@ import {
   TokenRotated,
   WomError,
 } from '@wom/contract';
-import type { RegisterInput, Version } from '@wom/contract';
+import type { RegisterInput, ReviewId, Version } from '@wom/contract';
 import type { ZodType } from '@wom/contract';
 
 import type { ClientFiles } from './config.ts';
 
-type Route = '/v1/status' | '/v1/reviews' | '/v1/reporters' | '/v1/reporters/me' | '/v1/reporters/me/token';
+type Route = `/v1/reviews/${ReviewId}` | '/v1/status' | '/v1/reviews' | '/v1/reporters' | '/v1/reporters/me' | '/v1/reporters/me/token';
 
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'DELETE';
@@ -124,6 +125,10 @@ export class ServiceClient {
     });
     this.#files.setCredential(origin, { token, reporter_id: view.reporter_id });
     return view;
+  }
+
+  async deleteReview(id: ReviewId): Promise<ReviewDeleted> {
+    return this.request(`/v1/reviews/${id}`, ReviewDeleted, [200], { method: 'DELETE', authenticated: true });
   }
 
   async deleteReporter(): Promise<ReporterDeleted> {

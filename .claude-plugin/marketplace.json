@@ -1,6 +1,6 @@
 {
   "name": "word-of-model",
-  "description": "AI model and coding harness catalog, benchmarks, and delegation reviews.",
+  "description": "AI model and coding harness catalog, benchmarks, and public model reviews.",
   "owner": {
     "name": "BuildBetter"
   },
@@ -8,7 +8,7 @@
     {
       "name": "word-of-model",
       "version": "0.1.0",
-      "description": "AI model and coding harness catalog, benchmarks, and delegation reviews.",
+      "description": "AI model and coding harness catalog, benchmarks, and public model reviews.",
       "source": "./integrations/claude"
     }
   ]

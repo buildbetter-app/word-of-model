@@ -8,6 +8,7 @@ import { REVIEW_FIELD_MEANINGS } from './agent-strings.ts';
 
 import { lintModelSlug, MODEL_SLUG_MAX_LENGTH, MODEL_SLUG_PATTERN } from './idlint.ts';
 import { URLS } from './urls.ts';
+import { REASONING_MAX_LENGTH, REASONING_MIN_LENGTH } from './limits.ts';
 
 // ---------------------------------------------------------------------------
 // Catalog identifiers
@@ -272,3 +273,33 @@ export const ListenAddress = z.string().max(45).regex(/^[0-9a-fA-F:.]{2,45}$/).r
 // These named input grammars carry descriptions for the advertised MCP schema.
 export const ReviewModelId = ModelId.describe(REVIEW_FIELD_MEANINGS.model_id);
 export const ReviewHarnessId = HarnessId.describe(REVIEW_FIELD_MEANINGS.harness_id);
+
+/** NFKC followed by the punctuation and whitespace rules of S10. */
+function normalizeReviewReasoning(text: string): string {
+  return text.normalize('NFKC')
+    .replace(/[‘’‚‛‹›]/g, "'")
+    .replace(/[“”„‟«»]/g, '"')
+    .replace(/\p{Dash}/gu, '-')
+    .replace(/…/g, '...')
+    .replace(/[\s\p{White_Space}]+/gu, ' ')
+    .trim();
+}
+
+const reasoningAlphabet = /^[A-Za-z0-9 .,;:!?'"()\-/%+&=]+$/;
+
+function isReviewReasoning(text: string): boolean {
+  if (text.length < REASONING_MIN_LENGTH || text.length > REASONING_MAX_LENGTH ||
+      !reasoningAlphabet.test(text) || text !== normalizeReviewReasoning(text) ||
+      /:\/\/|www\./i.test(text)) return false;
+  if (text.split(' ').some(token => token.length > 40 || /\/.*\//.test(token))) return false;
+  const runs = text.match(/[A-Za-z0-9+/=\-]{20,}/g) ?? [];
+  return !runs.some(run => /[A-Za-z]/.test(run) && /[0-9]/.test(run));
+}
+
+/** S10 output. A service response must already be in canonical form. */
+export const ReviewReasoning = z.string()
+  .min(REASONING_MIN_LENGTH).max(REASONING_MAX_LENGTH).regex(reasoningAlphabet).refine(isReviewReasoning);
+
+/** S10 input. Wire length is bounded by the body cap before normalization. */
+export const ReviewReasoningInput = z.string()
+  .overwrite(normalizeReviewReasoning).refine(isReviewReasoning).describe(REVIEW_FIELD_MEANINGS.reasoning);

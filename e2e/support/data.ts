@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  ErrorBody, EXIT_CODE, HTTP_STATUS, InviteCode, Registered, ReporterId, ReporterToken, ReviewsOutput, SubmitOutput,
+  CONTRACT_VERSION, ErrorBody, EXIT_CODE, HTTP_STATUS, InviteCode, Registered, ReporterId, ReporterToken, ReviewsOutput, SubmitOutput,
   REVIEWS_RESPONSE_MAX_BYTES,
 } from '@wom/contract';
+import { CANNED_REVIEW_INPUT } from '@wom/contract/fixtures';
 import type { ErrorCode, ReviewInput } from '@wom/contract';
 import type { ZodType } from '@wom/contract';
 import { bearer, http } from './http.ts';
@@ -16,23 +17,8 @@ import type { CliReply, Reply } from './transcript.ts';
 type Schema<T> = ZodType<T>;
 export const MODEL = 'alpha/one-1';
 export const HARNESS = 'h-one';
-const TARGET = { model_id: MODEL, harness_id: HARNESS, effort: 'high', task_type: 'fix_bug', task_size: 's' } as const;
-export const FULL: ReviewInput = {
-  ...TARGET, finished: 'full', checks: ['tests_run'], first_pass: true, review_rounds: 0, retries: 0, redone_by_other: false,
-  merge_state: 'merged', failure_modes: [],
-};
-export const NONE: ReviewInput = {
-  ...TARGET, finished: 'none', checks: [], first_pass: null, review_rounds: 0, retries: 1, redone_by_other: true,
-  merge_state: 'rejected', failure_modes: ['incomplete'],
-};
-export const INFRA: ReviewInput = {
-  ...TARGET, finished: 'none', checks: [], first_pass: null, review_rounds: 0, retries: 0, redone_by_other: false,
-  merge_state: 'not_applicable', failure_modes: ['harness_failure'],
-};
-export const FULL_FLAGS = [
-  '--model', MODEL, '--harness', HARNESS, '--effort', 'high', '--task-type', 'fix_bug', '--task-size', 's',
-  '--finished', 'full', '--checks', 'tests_run', '--first-pass', 'true', '--merge-state', 'merged',
-] as const;
+export const REVIEW = CANNED_REVIEW_INPUT;
+export const SUBMIT_STDIN = ['submit', '--file', '-'] as const;
 
 export function cliValue(result: CliReply, exit = 0): unknown {
   assert.equal(result.stderr, '', 'Unexpected CLI stderr');
@@ -56,7 +42,7 @@ export function httpValue<T>(result: Reply, status: number, schema: Schema<T>): 
   assert.equal(result.status, status);
   assert.equal(result.headers['content-type'], 'application/json; charset=utf-8');
   assert.equal(result.headers['x-content-type-options'], 'nosniff');
-  assert.equal(result.headers['wom-contract'], '1');
+  assert.equal(result.headers['wom-contract'], String(CONTRACT_VERSION));
   return schema.parse(JSON.parse(result.body));
 }
 
@@ -104,7 +90,7 @@ export async function registerCli(box: Sandbox, server: ServiceProcess, invite?:
   assert.equal(output.reporter_id, stored.reporter_id);
   const registered = Registered.parse({ ...output, token: stored.token });
   assert.equal(registered.identity, invite ? 'invite' : 'anonymous');
-  assert.equal(registered.stratum, invite ? 'trusted' : 'anonymous');
+  assert.equal(registered.reporter_kind, invite ? 'invited' : 'self_registered');
   return { persona, registered };
 }
 
@@ -135,7 +121,7 @@ export async function invite(box: Sandbox, server: ServiceProcess, group: string
 export async function readReviews(box: Sandbox, server: ServiceProcess, path: string, token?: string): Promise<ReviewsOutput> {
   const reply = await http(box, server.origin, path, { headers: token ? bearer(token) : undefined });
   assert(Buffer.byteLength(reply.body) <= REVIEWS_RESPONSE_MAX_BYTES);
-  if (token) assert.equal(reply.headers['cache-control'], 'no-store');
+  assert.equal(reply.headers['cache-control'], 'no-store');
   return httpValue(reply, 200, ReviewsOutput);
 }
 

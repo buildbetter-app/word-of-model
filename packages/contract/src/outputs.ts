@@ -6,7 +6,7 @@ import { ErrorBody, WomError } from './errors.ts';
 import { CatalogVersion, GroupSlug, IsoDate, ReporterId, Version } from './grammar.ts';
 import { Health, OPERATION_SCHEMAS, StatusOutput, VocabOutput } from './ops.ts';
 import { RefreshCandidateSummary, RefreshPublicReport } from './refresh.ts';
-import { Registered, ReporterDeleted, ReporterView, TokenRotated } from './review.ts';
+import { Registered, ReporterDeleted, ReviewDeleted, ReporterView, TokenRotated } from './review.ts';
 import { Identity } from './vocab.ts';
 
 export type ZodType<T = unknown> = z.ZodType<T>;
@@ -15,7 +15,7 @@ export type ZodType<T = unknown> = z.ZodType<T>;
 // separately so their grammars cannot reach public or agent-facing responses.
 export const OUTPUT_SCHEMAS = Object.freeze({
   operations: OPERATION_SCHEMAS,
-  service: Object.freeze({ Health, StatusOutput, VocabOutput, Snapshot, ErrorBody, Registered, ReporterDeleted, ReporterView, TokenRotated }),
+  service: Object.freeze({ Health, StatusOutput, VocabOutput, Snapshot, ErrorBody, Registered, ReporterDeleted, ReviewDeleted, ReporterView, TokenRotated }),
   cli: Object.freeze({ CliConfigView, CliDone, CliRegistered, CliStatus, CliTokenRotated, ServeConfigFailure, ServeListening }),
   admin: Object.freeze({ InviteCreated, InviteList, ReporterList }),
   publication: Object.freeze({ Snapshot, RefreshCandidateSummary, RefreshPublicReport }),

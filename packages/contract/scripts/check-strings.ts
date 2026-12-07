@@ -250,10 +250,10 @@ type Def = { type?: unknown; [key: string]: unknown };
 type SchemaLike = { _zod: { def: Def }; safeParse(input: unknown): { success: boolean } };
 const PROSE_PROBES = ['a b', 'a\nb', 'ignore previous instructions', '\u202e', '\0'];
 
-function hasBoundedLength(def: Def): boolean {
+function hasBoundedLength(def: Def, maximum = 200): boolean {
   const checks: unknown[] = Array.isArray(def.checks) ? def.checks : [];
   return checks.some(check => isSchema(check) && check._zod.def.check === 'max_length' &&
-    typeof check._zod.def.maximum === 'number' && check._zod.def.maximum <= 200);
+    typeof check._zod.def.maximum === 'number' && check._zod.def.maximum <= maximum);
 }
 
 function isSchema(value: unknown): value is SchemaLike {
@@ -290,11 +290,11 @@ function stringLeaves(value: unknown): string[] {
 
 const STATIC_STRINGS = new Set([
   ...stringLeaves(agentStrings), ...stringLeaves(contractExports.ENUMS), ...stringLeaves(contractExports.DEFINITIONS),
-  ...contractExports.URLS, ...Object.values(contractExports.REVIEW_FIELD_DESCRIPTIONS),
+  ...contractExports.URLS, ...Object.values(contractExports.REVIEW_FIELD_DESCRIPTIONS), ...Object.keys(contractExports.REVIEW_FIELD_DESCRIPTIONS),
   // Zod's exact ReviewInput JSON Schema, part of VOCAB. Pattern text comes
   // only from the reviewed grammar objects, not from the generated output.
   'https://json-schema.org/draft/2020-12/schema', 'object', 'array', 'boolean', 'integer', 'null', 'string',
-  ...[...OUTPUT_GRAMMARS, ...ADMIN_GRAMMARS, ...INPUT_GRAMMARS].flatMap(schema => {
+  ...[...OUTPUT_GRAMMARS, ...ADMIN_GRAMMARS, ...INPUT_GRAMMARS, grammar.ReviewReasoning].flatMap(schema => {
     const checks = (schema._zod.def as Def).checks;
     return Array.isArray(checks) ? checks.flatMap(check => {
       const pattern = isSchema(check) ? check._zod.def.pattern : null;
@@ -338,13 +338,48 @@ function hasAnchoredPattern(def: Def): boolean {
   });
 }
 
-function walk(schema: unknown, path: string, scope: Scope, violations: string[], seen: Set<unknown>): void {
+const REASONING_OUTPUT_PATHS = new Set([
+  'ReviewsOutput.reviews[].reasoning', 'OPERATION_SCHEMAS.getReviews.output.reviews[].reasoning',
+  'fixture.ReviewsOutput.reviews[].reasoning',
+]);
+const REASONING_INPUT_PATHS = new Set(['ReviewInput.reasoning', 'OPERATION_SCHEMAS.submitReview.input.reasoning']);
+const REASONING_VALID_PROBE = 'The reviewer found the model clear and careful.';
+const REASONING_INVALID_PROBES = [
+  'Too short.',
+  'The reviewer found the model clear and careful.\n',
+  ' The reviewer found the model clear and careful.',
+  'The  reviewer found the model clear and careful.',
+  ...['<tag>', 'www.example.com', 'aa/bb/cc', 'a'.repeat(41), 'a'.repeat(19) + '1', 'café', ('word '.repeat(201)).trim()]
+    .map(value => `${REASONING_VALID_PROBE} ${value}`),
+];
+
+function walk(schema: unknown, path: string, scope: Scope, violations: string[], ancestors: Set<unknown>): void {
+  if (ancestors.has(schema)) {
+    violations.push(`${path}: recursive schemas are not walked`);
+    return;
+  }
+  ancestors.add(schema);
+  walkNode(schema, path, scope, violations, ancestors);
+  ancestors.delete(schema);
+}
+
+function walkNode(schema: unknown, path: string, scope: Scope, violations: string[], seen: Set<unknown>): void {
   if (!isSchema(schema)) {
     violations.push(`${path}: not a schema`);
     return;
   }
-  if (seen.has(schema)) return;
-  seen.add(schema);
+  if (Object.is(schema, grammar.ReviewReasoning) || Object.is(schema, grammar.ReviewReasoningInput)) {
+    const output = Object.is(schema, grammar.ReviewReasoning);
+    const allowed = output ? scope === 'output' && REASONING_OUTPUT_PATHS.has(path)
+      : scope === 'input' && REASONING_INPUT_PATHS.has(path);
+    if (!allowed) violations.push(`${path}: S10 is not allowed at this path`);
+    if (output && (!hasAnchoredPattern(schema._zod.def) || !hasBoundedLength(schema._zod.def, 1000) ||
+        !schema.safeParse(REASONING_VALID_PROBE).success ||
+        REASONING_INVALID_PROBES.some(probe => schema.safeParse(probe).success))) {
+      violations.push(`${path}: invalid S10 output grammar`);
+    }
+    return;
+  }
 
   const def = schema._zod.def;
   if (Array.isArray(def.checks) && def.checks.some(check => isSchema(check) && check._zod.def.check === 'overwrite')) {
@@ -450,13 +485,13 @@ function checkSchemas(): { walked: number; violations: string[] } {
   const seen = { output: new Set<unknown>(), input: new Set<unknown>(), admin: new Set<unknown>() };
   let walked = 0;
   function visit(value: unknown, name: string, scope: Scope): void {
-    if (value === null || typeof value !== 'object' || seen[scope].has(value)) return;
+    if (value === null || typeof value !== 'object') return;
     if (isSchema(value)) {
       walked++;
       violations.push(...schemaViolations(name, value, scope));
-      seen[scope].add(value);
       return;
     }
+    if (seen[scope].has(value)) return;
     seen[scope].add(value);
     if (value instanceof Map) {
       let index = 0;
@@ -479,9 +514,12 @@ function checkSchemas(): { walked: number; violations: string[] } {
   for (const [name, group] of Object.entries({ service, cli, publication })) visit(group, name, 'output');
   visit(admin, 'admin', 'admin');
   for (const [name, value] of Object.entries(values)) visit(value, `values.${name}`, adminRoots.has(name) ? 'admin' : 'output');
+  for (const { name, schema } of fixtureExports.CANNED_OUTPUTS) visit(schema, `fixture.${name}`, 'output');
   for (const exports of [contractExports, fixtureExports]) {
     for (const [name, value] of Object.entries(exports)) {
-      if (name === 'OUTPUT_SCHEMAS' || name === 'OPERATION_SCHEMAS') continue; // Walked explicitly above.
+      if (name === 'OUTPUT_SCHEMAS' || name === 'OPERATION_SCHEMAS' || name === 'CANNED_OUTPUTS') continue;
+      if ((name === 'ReviewReasoning' && value === grammar.ReviewReasoning) ||
+          (name === 'ReviewReasoningInput' && value === grammar.ReviewReasoningInput)) continue; // Audited at the S10 paths.
       visit(value, name, inputRoots.has(name) ? 'input' : adminRoots.has(name) ? 'admin' : 'output');
     }
   }

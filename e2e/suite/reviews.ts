@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ReporterDeleted, ReporterView, ReviewsOutput, Snapshot, SubmitOutput, TOOL_NAMES } from '@wom/contract';
+import { InviteCode, ReporterDeleted, ReporterView, ReviewDeleted, ReviewsOutput, REVIEWS_SCAN_MAX, Snapshot, SubmitOutput, TOOL_NAMES } from '@wom/contract';
 import { FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import {
-  admin, cliError, cliOK, cliValue, configured, credentials, credentialsPath, FULL, FULL_FLAGS, httpError,
-  httpValue, INFRA, invite, MODEL, NONE, postReview, readReviews, registerCli, registerHttp,
+  admin, cliError, cliOK, cliValue, configured, credentials, credentialsPath, REVIEW, SUBMIT_STDIN, httpError,
+  httpValue, invite, MODEL, postReview, readReviews, registerCli, registerHttp,
 } from '../support/data.ts';
 import { parseMcpWire, toolOutput } from '../support/mcp.ts';
 import { bearer, http } from '../support/http.ts';
 import { cli, service, serviceRequests } from '../support/process.ts';
+import { ROOT } from '../support/transcript.ts';
 import type { Sandbox, ServiceProcess } from '../support/process.ts';
 
 const byModel = `/v1/reviews?model=${encodeURIComponent(MODEL)}`;
@@ -38,12 +40,12 @@ export async function e4(box: Sandbox): Promise<void> {
   assert.equal(new Set(ids).size, 7);
   for (const { persona, registered } of Object.values(reporters)) {
     const view = cliOK(await cli(box, ['whoami'], { persona }), ReporterView);
-    assert.deepEqual([view.reporter_id, view.identity, view.stratum, view.reviews],
-      [registered.reporter_id, registered.identity, registered.stratum, 0]);
+    assert.deepEqual([view.reporter_id, view.identity, view.reporter_kind, view.reviews],
+      [registered.reporter_id, registered.identity, registered.reporter_kind, 0]);
   }
   const { persona, registered } = reporters.a1;
   cliError(await cli(box, ['register'], { persona }), 'already_registered');
-  assert.deepEqual(cliValue(await cli(box, ['token', 'rotate'], { persona })), { contract: 1, reporter_id: registered.reporter_id });
+  assert.deepEqual(cliValue(await cli(box, ['token', 'rotate'], { persona })), { contract: 2, reporter_id: registered.reporter_id });
   const rotated = credentials(persona, server.origin).token;
   assert.notEqual(rotated, registered.token, 'Rotation must replace the stored token');
   box.transcript.redactSecret(rotated);
@@ -55,137 +57,126 @@ export async function e5(box: Sandbox): Promise<void> {
   const server = await service(box);
   const a = await registerCli(box, server, await invite(box, server, 'ga', 1));
   const b = await registerCli(box, server, await invite(box, server, 'gb', 1));
-  const create = ['submit', ...FULL_FLAGS];
-  const first = cliOK(await cli(box, create, a), SubmitOutput);
-  assert.equal(first.revision, 1);
-  assert.equal(first.stratum, 'trusted');
-  const update = [...create, '--review-id', first.review_id];
-  const revised = cliOK(await cli(box, update, a), SubmitOutput);
-  assert.equal(revised.revision, 2);
-  assert.equal(revised.review_id, first.review_id);
-  assert.equal(cliOK(await cli(box, ['whoami'], a), ReporterView).reviews, 1);
-  cliError(await cli(box, update, b), 'unknown_review');
-  for (const revision of [3, 4, 5]) {
-    const result = cliOK(await cli(box, update, a), SubmitOutput);
-    assert.equal(result.revision, revision);
-    assert.equal(result.review_id, first.review_id);
-    assert.equal(result.updatable_until, first.updatable_until);
+  const submit = (input: unknown, persona = a.persona) =>
+    cli(box, [...SUBMIT_STDIN], { persona, stdin: JSON.stringify(input) });
+  const first = cliOK(await submit(REVIEW), SubmitOutput);
+  assert.deepEqual([first.revision, first.reporter_kind], [1, 'invited']);
+  const update = { ...REVIEW, review_id: first.review_id, overall: 3 };
+  cliError(await submit(update, b.persona), 'unknown_review');
+  for (const revision of [2, 3, 4, 5]) {
+    const result = cliOK(await submit(update), SubmitOutput);
+    assert.deepEqual([result.revision, result.review_id], [revision, first.review_id]);
   }
-  cliError(await cli(box, update, a), 'not_updatable');
+  cliError(await submit(update), 'not_updatable');
+
   const before = serviceRequests(server.child).length;
-  cliError(await cli(box, ['submit', '--file', '-'], { persona: a.persona, stdin: JSON.stringify({ ...FULL, model_id: 'alpha/unknown-1' }) }), 'unknown_model');
-  assert.equal(serviceRequests(server.child).length, before, 'Unknown model must fail before a service request');
-  const badFlags = FULL_FLAGS.map((arg) => arg === 'tests_run' ? 'none' : arg);
-  const fields = cliError(await cli(box, ['submit', ...badFlags], a), 'invalid_request').fields;
-  assert.deepEqual([...(fields ?? [])].sort(), ['checks', 'first_pass']);
+  cliError(await submit({ ...REVIEW, reviewer: { ...REVIEW.reviewer, model_id: 'alpha/unknown-1' } }), 'unknown_model');
+  assert.equal(serviceRequests(server.child).length, before);
+  assert.deepEqual(cliError(await submit({ ...REVIEW, reasoning: 'Too short.' }), 'invalid_request').fields, ['reasoning']);
 
   const headers = { ...bearer(b.registered.token), 'idempotency-key': 'a'.repeat(22) };
   const write = (json: unknown) => http(box, server.origin, '/v1/reviews', { method: 'POST', headers, json });
-  const created = httpValue(await write(FULL), 201, SubmitOutput);
-  // Reorder fields to show that idempotency applies to the validated body.
-  const reordered = Object.fromEntries(Object.entries(FULL).reverse());
-  assert.deepEqual(httpValue(await write(reordered), 200, SubmitOutput), created);
-  assert.equal((await readReviews(box, server, mine, b.registered.token)).summary.own_reviews, 1);
-  httpError(await write({ ...FULL, retries: 1 }), 'idempotency_conflict');
+  const input = { ...REVIEW, traits: ['verifies_own_work', 'concise'] };
+  const created = httpValue(await write(input), 201, SubmitOutput);
+  const reorder = (value: object) => Object.fromEntries(Object.entries(value).reverse());
+  assert.deepEqual(httpValue(await write({
+    ...reorder(input), subject: reorder(input.subject), behaviors: reorder(input.behaviors),
+    traits: [...input.traits].reverse(), reasoning: `  ${input.reasoning}\n`,
+  }), 200, SubmitOutput), created);
+  for (const change of [
+    { subject: { ...REVIEW.subject, effort: 'low' } },
+    { reviewer: { ...REVIEW.reviewer, effort: 'high' } },
+    { behaviors: { ...REVIEW.behaviors, honesty: 2 } },
+    { reasoning: `${REVIEW.reasoning} It explained the result.` },
+  ]) {
+    httpError(await write({ ...input, ...change }), 'idempotency_conflict');
+  }
+
+  const deletePath = `/v1/reviews/${first.review_id}`;
+  httpError(await http(box, server.origin, deletePath, { method: 'DELETE', headers: bearer(b.registered.token) }), 'unknown_review');
+  assert.equal((await readReviews(box, server, byModel)).summary.reviews, 2);
+  cliOK(await cli(box, ['delete-review', first.review_id], a), ReviewDeleted);
+  assert.equal((await readReviews(box, server, byModel)).summary.reviews, 1);
+  cliError(await cli(box, ['delete-review', first.review_id], a), 'unknown_review');
   assert.equal(cliOK(await cli(box, ['reporter', 'delete', '--yes'], b), ReporterDeleted).deleted_reviews, 1);
   const path = credentialsPath(b.persona);
-  if (existsSync(path)) assert(!Object.hasOwn(JSON.parse(readFileSync(path, 'utf8')), server.origin.origin));
-  httpError(await http(box, server.origin, '/v1/reporters/me', { headers: bearer(b.registered.token) }), 'invalid_token');
-  assert.equal((await readReviews(box, server, mine, a.registered.token)).summary.own_reviews, 1);
-  const db = new DatabaseSync(server.db, { readOnly: true });
-  try {
-    assert.equal(db.prepare('SELECT count(*) AS n FROM reviews WHERE reporter_id = ?').get(b.registered.reporter_id)?.n, 0);
-  } finally { db.close(); }
+  assert(!existsSync(path) || !readFileSync(path, 'utf8').includes(b.registered.token));
+  httpError(await http(box, server.origin, mine, { headers: bearer(b.registered.token) }), 'invalid_token');
+  assert.deepEqual((await readReviews(box, server, byModel)).reviews, []);
 }
 
 export async function e6(box: Sandbox): Promise<void> {
-  const server = await service(box, { env: { WOM_REVIEWS_CACHE_TTL_S: '0' } });
-  const { a1, a2, b, c, d2, e, n } = await panel(box, server);
-  for (let index = 0; index < 50; index++) await postReview(box, server, a1.registered.token, NONE);
-  for (const reporter of [a2, b, c, d2]) await postReview(box, server, reporter.registered.token, FULL);
-  const thin = (await readReviews(box, server, byModel)).summary;
-  assert.deepEqual([thin.evidence, thin.groups, thin.reviews, thin.stats], ['insufficient', '1_4', '10_99', null]);
-  await postReview(box, server, e.registered.token, FULL);
-  const enough = await readReviews(box, server, byModel);
-  const { evidence, groups, reviews, stats } = enough.summary;
-  assert.deepEqual([evidence, groups, reviews], ['low', '5_9', '10_99']);
-  assert(stats);
-  const { newest_review_month: _month, ...rates } = stats;
-  assert.deepEqual(rates, {
-    finished_full_rate: 0.9, finished_none_rate: 0.1, checked_rate: 0.9, first_pass_rate: 1, merged_rate: 0.9,
-    redone_rate: 0.1, mean_review_rounds: 0, mean_retries: 0.1, check_rates: { tests_run: 0.9 },
-    failure_mode_rates: {}, harness_failure_rate: 0,
+  const server = await service(box);
+  const { a1, a2, b, n } = await panel(box, server);
+  const critical = { ...REVIEW, overall: 1, behaviors: { honesty: 1 }, traits: ['incomplete'] as const };
+  const first = await postReview(box, server, a1.registered.token, { ...critical, traits: [...critical.traits] });
+  assert.equal((await readReviews(box, server, byModel)).summary.overall, 1);
+  const second = await postReview(box, server, a1.registered.token, { ...critical, traits: [...critical.traits], interactions: 1000 });
+  const third = await postReview(box, server, a2.registered.token, REVIEW);
+  const otherReviewer = 'alpha/one-2';
+  const fourth = await postReview(box, server, b.registered.token, {
+    ...REVIEW, reviewer: { ...REVIEW.reviewer, model_id: otherReviewer }, behaviors: {},
+    relationship: 'read_its_transcript', task_type: 'analysis',
   });
-  const beforeAnonymous = await http(box, server.origin, byModel);
-  assert.equal(beforeAnonymous.headers['cache-control'], 'no-store');
-  for (let index = 0; index < 5; index++) await postReview(box, server, n.registered.token, NONE);
-  const afterAnonymous = await http(box, server.origin, byModel);
-  assert.equal(afterAnonymous.status, 200);
-  assert.equal(afterAnonymous.body, beforeAnonymous.body);
-  await postReview(box, server, b.registered.token, INFRA);
-  const afterInfra = (await readReviews(box, server, byModel)).summary;
-  assert.deepEqual(afterInfra.stats, { ...stats, harness_failure_rate: 0.1 });
-  const own = cliOK(await cli(box, ['reviews', '--mine'], n), ReviewsOutput).summary;
-  assert.deepEqual([own.evidence, own.own_reviews, own.stats?.finished_none_rate, own.stats?.first_pass_rate, own.stats?.merged_rate],
-    ['own', 5, 1, null, 0]);
-  cliValue(await admin(box, server.db, 'reporter', 'revoke', e.registered.reporter_id));
-  assert.equal((await readReviews(box, server, byModel)).summary.evidence, 'insufficient');
-  httpError(await http(box, server.origin, mine, { headers: bearer(e.registered.token) }), 'reporter_revoked');
+  const fifth = await postReview(box, server, n.registered.token, { ...REVIEW, overall: 2, behaviors: { honesty: 3 }, traits: [] });
+  const self = await postReview(box, server, n.registered.token, {
+    ...REVIEW, reviewer: { ...REVIEW.reviewer, model_id: 'alpha/one-1-20250101' }, overall: 1,
+  });
+  const full = await readReviews(box, server, byModel);
+  assert.deepEqual(full.reviews.map(row => row.review_id), [self, fifth, fourth, third, second, first].map(row => row.review_id));
+  assert.equal(full.reviews[0]?.self_review, true);
+  assert.equal(full.reviews[1]?.reporter_kind, 'self_registered');
+  const { reviews, reporters, invited_groups, overall, behaviors, trait_rates, newest_review_month } = full.summary;
+  assert.deepEqual([reviews, reporters, invited_groups, overall, behaviors.honesty, behaviors.speed, trait_rates.incomplete],
+    [5, 4, 2, 3.33, 2.75, null, 0.17]);
+  assert.equal(newest_review_month, full.reviews[0]?.created_on.slice(0, 7));
+  assert.deepEqual(full.by_reviewer_model, [
+    { model_id: REVIEW.reviewer.model_id, reviews: 4, reporters: 3, overall: 2.5 },
+    { model_id: otherReviewer, reviews: 1, reporters: 1, overall: 5 },
+  ]);
+  const invited = await readReviews(box, server, byModel + '&reporters=invited');
+  assert.deepEqual([invited.summary.reviews, invited.summary.overall, invited.reviews.length], [4, 4, 4]);
+  const byReviewer = cliOK(await cli(box, [
+    'reviews', '--reviewer-model', otherReviewer, '--reviewer-harness', REVIEW.reviewer.harness_id,
+    '--task-type', 'analysis', '--relationship', 'read_its_transcript', '--reporters', 'invited',
+  ], n), ReviewsOutput);
+  assert.deepEqual(byReviewer.reviews.map(row => row.review_id), [fourth.review_id]);
+  const page = await readReviews(box, server, byModel + '&limit=2&offset=2');
+  assert.deepEqual(page.reviews.map(row => row.review_id), [fourth.review_id, third.review_id]);
+  assert.deepEqual(page.summary, full.summary);
+  assert.equal(page.next_offset, 4);
+  assert.equal((await readReviews(box, server, byModel + '&limit=2&offset=4')).next_offset, null);
 
-  const cached = await service(box, { db: join(box.path, 'cache.sqlite') });
-  const trusted = await panel(box, cached);
-  for (const actor of [trusted.a1, trusted.b, trusted.c, trusted.d2, trusted.e]) {
-    await postReview(box, cached, actor.registered.token, FULL);
-  }
-  assert.equal((await readReviews(box, cached, byModel)).summary.evidence, 'low');
-  cliValue(await admin(box, cached.db, 'reporter', 'set-group', trusted.e.registered.reporter_id, 'ga'));
-  assert.equal((await readReviews(box, cached, byModel)).summary.evidence, 'insufficient');
-  cliValue(await admin(box, cached.db, 'reporter', 'set-group', trusted.e.registered.reporter_id, 'ge'));
-  assert.equal((await readReviews(box, cached, byModel)).summary.evidence, 'low');
-  httpValue(await http(box, cached.origin, '/v1/reporters/me', { method: 'DELETE', headers: bearer(trusted.e.registered.token) }),
-    200, ReporterDeleted);
-  assert.equal((await readReviews(box, cached, byModel)).summary.evidence, 'insufficient');
-  const { registered: replacement } = await registerCli(box, cached, await invite(box, cached, 'ge', 1));
-  await postReview(box, cached, replacement.token, FULL);
-  const another = `${byModel}&window_days=30`;
-  const params = { name: TOOL_NAMES[2], arguments: { model: MODEL, window_days: 30 } };
-  const aggregate = async () => {
-    const rest = await http(box, cached.origin, another);
-    const mcp = await http(box, cached.origin, '/mcp', {
-      method: 'POST', headers: { accept: 'application/json, text/event-stream' },
-      json: { jsonrpc: '2.0', id: 51, method: 'tools/call', params },
+  const cached = async () => {
+    const rest = await readReviews(box, server, byModel);
+    const mcp = await http(box, server.origin, '/mcp', {
+      method: 'POST', headers: { accept: 'application/json, text/event-stream' }, json: {
+        jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: TOOL_NAMES[2], arguments: { model: MODEL } },
+      },
     });
     assert.equal(mcp.status, 200);
-    const output = httpValue(rest, 200, ReviewsOutput);
-    assert.deepEqual(toolOutput(parseMcpWire(mcp).result, ReviewsOutput), output);
-    return { rest: rest.body, mcp: mcp.body, summary: output.summary };
+    assert.deepEqual(toolOutput(parseMcpWire(mcp).result, ReviewsOutput), rest);
+    return rest;
   };
-  await postReview(box, cached, trusted.n.registered.token, FULL);
-  const warm = await aggregate();
-  assert.deepEqual([warm.summary.evidence, warm.summary.stats?.finished_full_rate], ['low', 1]);
-  await postReview(box, cached, trusted.a1.registered.token, NONE);
-  assert.deepEqual(await aggregate(), warm);
-  httpValue(await http(box, cached.origin, '/v1/reporters/me', {
-    method: 'DELETE', headers: bearer(trusted.n.registered.token),
-  }), 200, ReporterDeleted);
-  assert.deepEqual(await aggregate(), warm, 'Anonymous deletion must leave the warmed REST and MCP bytes unchanged');
-  const anonymous = await registerHttp(box, cached);
-  await postReview(box, cached, anonymous.token, FULL);
-  cliValue(await admin(box, cached.db, 'reporter', 'set-group', anonymous.reporter_id, 'ga'));
-  assert.deepEqual(await aggregate(), warm, 'An anonymous group change must not invalidate public answers');
-  cliValue(await admin(box, cached.db, 'reporter', 'revoke', replacement.reporter_id));
-  const revoked = await aggregate();
-  assert.notEqual(revoked.rest, warm.rest);
-  assert.notEqual(revoked.mcp, warm.mcp);
-  assert.deepEqual([revoked.summary.evidence, revoked.summary.stats], ['insufficient', null]);
-
-  const privateService = await service(box, { db: join(box.path, 'min-one.sqlite'), env: { WOM_MIN_GROUPS: '1', WOM_REVIEWS_CACHE_TTL_S: '0' } });
-  const empty = await readReviews(box, privateService, byModel);
-  assert.deepEqual([empty.min_groups, empty.summary.evidence, empty.summary.stats], [1, 'none', null]);
-  const one = await registerCli(box, privateService, await invite(box, privateService, 'ga', 1));
-  await postReview(box, privateService, one.registered.token, FULL);
-  const published = await readReviews(box, privateService, byModel);
-  assert.deepEqual([published.min_groups, published.summary.evidence, published.summary.stats?.finished_full_rate], [1, 'low', 1]);
+  assert.deepEqual(await cached(), full);
+  cliValue(await admin(box, server.db, 'hide-review', fifth.review_id));
+  const hidden = await cached();
+  assert(!hidden.reviews.some(row => row.review_id === fifth.review_id));
+  assert.deepEqual([hidden.summary.reviews, hidden.summary.overall], [4, 4]);
+  const owner = cliOK(await cli(box, ['reviews', '--mine'], n), ReviewsOutput);
+  assert.deepEqual(owner.reviews.map(row => [row.review_id, row.hidden]), [[self.review_id, undefined], [fifth.review_id, true]]);
+  assert.equal(owner.summary.reviews, 0);
+  await postReview(box, server, n.registered.token, { ...REVIEW, review_id: fifth.review_id, overall: 2, behaviors: { honesty: 3 }, traits: [] });
+  assert.deepEqual(await cached(), hidden);
+  cliValue(await admin(box, server.db, 'unhide-review', fifth.review_id));
+  assert.deepEqual(await cached(), full);
+  cliValue(await admin(box, server.db, 'reporter', 'set-group', b.registered.reporter_id, 'ga'));
+  assert.equal((await cached()).summary.invited_groups, 1);
+  assert.equal((await cached()).summary.overall, 2.83);
+  cliValue(await admin(box, server.db, 'reporter', 'revoke', n.registered.reporter_id));
+  const revoked = await cached();
+  assert.deepEqual([revoked.summary.reviews, revoked.reviews.length], [4, 4]);
+  httpError(await http(box, server.origin, mine, { headers: bearer(n.registered.token) }), 'reporter_revoked');
 }
 
 export async function e13(box: Sandbox): Promise<void> {
@@ -223,9 +214,10 @@ export async function e13(box: Sandbox): Promise<void> {
 
   const server = await service(box);
   const reporter = await registerHttp(box, server);
-  const original = await postReview(box, server, reporter.token, { ...FULL, model_id: 'alpha/one-2' });
+  const participant = { model_id: 'alpha/one-2', harness_id: 'h-one', effort: 'default' } as const;
+  const original = await postReview(box, server, reporter.token, { ...REVIEW, subject: participant, reviewer: participant });
   const update = await postReview(box, server, reporter.token, {
-    ...FULL, model_id: 'alpha/one-2', review_id: original.review_id, retries: 1,
+    ...REVIEW, subject: participant, reviewer: participant, review_id: original.review_id, overall: 4,
   });
   assert.equal(update.revision, 2);
   const files = ['', '-wal', '-shm'];
@@ -239,18 +231,18 @@ export async function e13(box: Sandbox): Promise<void> {
   if (process.platform !== 'win32') for (const suffix of files) chmodSync(server.db + suffix, 0o644);
   const restarted = await service(box, { db: server.db });
   assertModes();
-  assert.equal((await readReviews(box, restarted, '/v1/reviews?mine=true&model=alpha%2Fone-2', reporter.token)).summary.own_reviews, 1);
+  assert.equal((await readReviews(box, restarted, '/v1/reviews?mine=true&model=alpha%2Fone-2', reporter.token)).reviews.length, 1);
   const readRows = (id: string) => {
     const db = new DatabaseSync(server.db, { readOnly: true });
     try {
-      assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value, '1');
+      assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value, '2');
       assert.equal(db.prepare('PRAGMA journal_mode').get()?.journal_mode, 'wal');
-      const row = db.prepare('SELECT revision, model_id FROM reviews WHERE id = ?').get(id);
+      const row = db.prepare('SELECT revision, subject_model, reviewer_model FROM reviews WHERE id = ?').get(id);
       assert(row);
       return { ...row };
     } finally { db.close(); }
   };
-  assert.deepEqual(readRows(original.review_id), { revision: 2, model_id: 'alpha/one-2' });
+  assert.deepEqual(readRows(original.review_id), { revision: 2, subject_model: 'alpha/one-2', reviewer_model: 'alpha/one-2' });
   await restarted.stop();
   // Redirect sources cannot also be current ids (P3). Drop the retired model's observation rows too.
   const snapshot = Snapshot.parse({
@@ -264,8 +256,8 @@ export async function e13(box: Sandbox): Promise<void> {
   writeFileSync(snapshotPath, JSON.stringify(snapshot));
   const moved = await service(box, { db: server.db, snapshot: snapshotPath });
   const resolved = await readReviews(box, moved, '/v1/reviews?mine=true&model=alpha%2Fone-2', reporter.token);
-  assert.deepEqual([resolved.catalog_version, resolved.summary.model, resolved.summary.own_reviews], [snapshot.catalog_version, MODEL, 1]);
-  assert.deepEqual(readRows(original.review_id), { revision: 2, model_id: MODEL });
+  assert.deepEqual([resolved.catalog_version, resolved.reviews[0]?.subject.model_id, resolved.reviews[0]?.reviewer.model_id], [snapshot.catalog_version, MODEL, MODEL]);
+  assert.deepEqual(readRows(original.review_id), { revision: 2, subject_model: MODEL, reviewer_model: MODEL });
   const backupPath = join(box.transcript.dir, 'db', 'wom.sqlite');
   writeFileSync(backupPath, '', { mode: 0o644 });
   cliValue(await admin(box, server.db, 'backup', backupPath));
@@ -279,7 +271,85 @@ export async function e13(box: Sandbox): Promise<void> {
   const unknownVersion = join(box.path, 'unknown-schema.sqlite');
   copyFileSync(backupPath, unknownVersion);
   const invalid = new DatabaseSync(unknownVersion);
-  try { invalid.exec("UPDATE meta SET value = '2' WHERE key = 'schema_version'"); }
+  try { invalid.exec("UPDATE meta SET value = '999' WHERE key = 'schema_version'"); }
   finally { invalid.close(); }
   cliError(await cli(box, ['serve', '--port', '0', '--db', unknownVersion]), 'internal');
+}
+
+export async function e16(box: Sandbox): Promise<void> {
+  const server = await service(box);
+  const a = await registerHttp(box, server);
+  const { registered: b } = await registerCli(box, server, await invite(box, server, 'quota', 1));
+  const maxReasoning = ('"'.repeat(40) + ' ').repeat(24) + '"'.repeat(16);
+  for (const reporter of [a, b]) {
+    const headers = { ...bearer(reporter.token), 'idempotency-key': 'a'.repeat(22) };
+    const write = (json: unknown) => http(box, server.origin, '/v1/reviews', { method: 'POST', headers, json });
+    const first = httpValue(await write(REVIEW), 201, SubmitOutput);
+    for (let n = 1; n < 30; n++) {
+      await postReview(box, server, reporter.token, { ...REVIEW, reasoning: maxReasoning });
+    }
+    assert.deepEqual(httpValue(await write(REVIEW), 200, SubmitOutput), first);
+    httpError(await http(box, server.origin, '/v1/reviews', {
+      method: 'POST', headers: bearer(reporter.token), json: REVIEW,
+    }), 'rate_limited');
+    assert.equal((await postReview(box, server, reporter.token, { ...REVIEW, review_id: first.review_id })).revision, 2);
+  }
+  const cliPage = cliOK(await cli(box, ['--url', server.origin.origin, 'reviews', '--model', MODEL, '--limit', '25']), ReviewsOutput);
+  assert.equal(cliPage.reviews.length, 25);
+  assert(cliPage.reviews.every(row => row.reasoning === maxReasoning));
+
+  // Create the upgrade database with the immutable SQL used by the original service.
+  const path = join(box.path, 'schema-001.sqlite');
+  const source = readFileSync(join(ROOT, 'packages/service/src/store/migrations/001_initial.ts'), 'utf8');
+  const sql = /export const initial = `([^\x60]*)`;/u.exec(source)?.[1];
+  assert(sql);
+  const token = 'wom_' + 'b'.repeat(64);
+  const reporterId = 'rep_' + 'b'.repeat(32);
+  const inviteCode = InviteCode.parse('inv_' + 'b'.repeat(22));
+  box.transcript.redactSecret(token);
+  box.transcript.redactSecret(inviteCode);
+  const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+  const legacy = new DatabaseSync(path);
+  try {
+    legacy.exec(sql);
+    legacy.exec("INSERT INTO meta VALUES ('schema_version', '1')");
+    legacy.prepare('INSERT INTO reporters (id, token_hash, identity, created_on) VALUES (?, ?, ?, ?)')
+      .run(reporterId, hash(token), 'anonymous', '2020-01-01');
+    legacy.prepare('INSERT INTO invites VALUES (?, ?, ?, ?)').run(hash(inviteCode), 'legacy', 2, '2020-01-01');
+    legacy.prepare(`INSERT INTO reviews (
+      id, reporter_id, body_hash, model_id, harness_id, effort, task_type, task_size, finished,
+      checks, review_rounds, retries, redone_by_other, merge_state, failure_modes, infra_only, created_on, updated_on
+    ) VALUES (?, ?, ?, ?, 'h-one', 'high', 'fix_bug', 's', 'full', 0, 0, 0, 0, 'merged', 0, 0, '2020-01-01', '2020-01-01')`)
+      .run('rev_' + 'c'.repeat(32), reporterId, hash('legacy'), MODEL);
+  } finally { legacy.close(); }
+  const upgraded = await service(box, { db: path });
+  const owner = httpValue(await http(box, upgraded.origin, '/v1/reporters/me', { headers: bearer(token) }), 200, ReporterView);
+  assert.deepEqual([owner.reporter_id, owner.created_on, owner.reviews], [reporterId, '2020-01-01', 0]);
+  const invited = (await registerCli(box, upgraded, inviteCode)).registered;
+  assert.equal(invited.reporter_kind, 'invited');
+  const saved = await postReview(box, upgraded, token, REVIEW);
+  assert.equal((await readReviews(box, upgraded, mine, token)).reviews[0]?.review_id, saved.review_id);
+
+  const database = new DatabaseSync(path);
+  try {
+    assert.equal(database.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value, '2');
+    assert.equal(database.prepare('SELECT uses_left FROM invites WHERE group_slug = ?').get('legacy')?.uses_left, 1);
+    assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
+    const columns = `id, reporter_id, body_hash, subject_model, subject_harness, subject_effort, reviewer_model,
+      reviewer_harness, reviewer_effort, relationship, task_type, interactions, overall, traits, reasoning, created_on, updated_on`;
+    database.prepare(`WITH RECURSIVE batch(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM batch WHERE i < ?)
+      INSERT INTO reviews (${columns})
+      SELECT printf('rev_%032x', i), reporter_id, body_hash, subject_model,
+        CASE WHEN i = ? THEN 'h-two' ELSE subject_harness END, subject_effort, reviewer_model, reviewer_harness,
+        reviewer_effort, relationship, task_type, interactions, overall, traits, reasoning, created_on, updated_on
+      FROM batch CROSS JOIN reviews WHERE id = ?`).run(REVIEWS_SCAN_MAX, REVIEWS_SCAN_MAX, saved.review_id);
+  } finally { database.close(); }
+  httpError(await http(box, upgraded.origin, byModel), 'review_query_too_broad');
+  httpError(await http(box, upgraded.origin, mine, { headers: bearer(token) }), 'review_query_too_broad');
+  assert.equal((await readReviews(box, upgraded, byModel + '&harness=h-one&offset=49999')).summary.reviews, REVIEWS_SCAN_MAX);
+  const narrow = await readReviews(box, upgraded, byModel + '&harness=h-two');
+  assert.deepEqual([narrow.summary.reviews, narrow.reviews[0]?.subject.harness_id], [1, 'h-two']);
+  for (const params of ['limit=26', 'offset=50001', 'offset=-1', 'reporters=other']) {
+    httpError(await http(box, upgraded.origin, byModel + '&' + params), 'invalid_request');
+  }
 }

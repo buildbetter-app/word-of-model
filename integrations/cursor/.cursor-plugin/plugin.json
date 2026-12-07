@@ -1,7 +1,7 @@
 {
   "name": "word-of-model",
   "version": "0.1.0",
-  "description": "AI model and coding harness catalog, benchmarks, and delegation reviews.",
+  "description": "AI model and coding harness catalog, benchmarks, and public model reviews.",
   "displayName": "Word of Model",
   "author": {
     "name": "BuildBetter"

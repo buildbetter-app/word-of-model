@@ -23,13 +23,13 @@ const ACCEPT = 'application/json, text/event-stream';
 type RequestContext = ReturnType<Parameters<McpFetch>[1]>;
 function fixtureContext(value: string | string[] | undefined): RequestContext {
   if (value === 'invalid' || value === 'revoked') return { caller: null, auth: value };
-  if (value === 'anonymous' || value === 'trusted') {
+  if (value === 'self_registered' || value === 'invited') {
     return {
       auth: 'valid',
       caller: {
-        reporter_id: `rep_${(value === 'anonymous' ? 'a' : 'b').repeat(32)}`,
-        identity: value === 'anonymous' ? 'anonymous' : 'invite',
-        stratum: value,
+        reporter_id: `rep_${(value === 'self_registered' ? 'a' : 'b').repeat(32)}`,
+        identity: value === 'self_registered' ? 'anonymous' : 'invite',
+        reporter_kind: value,
         group: null,
       },
     };
@@ -48,7 +48,7 @@ export async function listenForSmoke() {
         async submitReview(input) {
           if (auth === 'invalid') throw new WomError('invalid_token');
           const output = await backend.submitReview(input);
-          return caller === null ? output : { ...output, stratum: caller.stratum };
+          return caller === null ? output : { ...output, reporter_kind: caller.reporter_kind };
         },
       };
     },
@@ -205,8 +205,8 @@ export async function checkHttpGate(origin: URL, record: RecordStep) {
 
 export async function checkCallerIsolation(origin: URL, record: RecordStep, cannedSubmission: object) {
   const body = modern('tools/call', { name: SUBMIT.name, arguments: REVIEW });
-  const cases = await Promise.allSettled((['anonymous', 'trusted', 'invalid'] as const).map(async (context) => {
-    const outcome = context === 'invalid' ? { error: 'invalid_token' } : { ...cannedSubmission, stratum: context };
+  const cases = await Promise.allSettled((['self_registered', 'invited', 'invalid'] as const).map(async (context) => {
+    const outcome = context === 'invalid' ? { error: 'invalid_token' } : { ...cannedSubmission, reporter_kind: context };
     await exchange(origin, record, {
       name: `concurrent context: ${context}`, body,
       headers: { ...modernHeaders('tools/call', SUBMIT.name), 'X-Smoke-Context': context }, status: 200,

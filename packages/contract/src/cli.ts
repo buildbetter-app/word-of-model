@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { SERVICE_CONFIG_VARIABLES, SERVE_EVENTS, URL_SOURCES } from './agent-strings.ts';
 import { Count } from './catalog.ts';
-import { Contract, identityMatchesStratum, TokenRotated } from './review.ts';
+import { Contract, identityMatchesKind, TokenRotated } from './review.ts';
 import {
   CatalogVersion, GroupSlug, InviteCode, IsoDate, ListenAddress, ReporterId, ReporterToken, ServiceUrl, Version,
 } from './grammar.ts';
 import { StatusOutput } from './ops.ts';
-import { Identity, Stratum } from './vocab.ts';
+import { Identity, ReporterKind } from './vocab.ts';
 
 export const ClientConfig = z.strictObject({ url: ServiceUrl.optional() });
 export const ClientCredential = z.strictObject({ token: ReporterToken, reporter_id: ReporterId });
@@ -47,8 +47,8 @@ export const ReporterList = z.array(z.strictObject({
 }));
 
 export const CliRegistered = z.strictObject({
-  contract: Contract, reporter_id: ReporterId, identity: Identity, stratum: Stratum,
-}).refine(identityMatchesStratum, { path: ['stratum'] });
+  contract: Contract, reporter_id: ReporterId, identity: Identity, reporter_kind: ReporterKind,
+}).refine(identityMatchesKind, { path: ['reporter_kind'] });
 export const CliTokenRotated = TokenRotated.omit({ token: true });
 export const ServeConfigFailure = z.strictObject({
   event: z.literal(SERVE_EVENTS.configError),

@@ -31,6 +31,8 @@ import {
   ReporterList,
   ReporterView,
   REST_BODY_MAX_BYTES,
+  ReviewDeleted,
+  ReviewId,
   ReviewInput,
   ReviewsInput,
   ReviewsOutput,
@@ -55,11 +57,9 @@ import { ServiceClient } from './service-client.ts';
 
 type ProgramOptions = { version: Version; catalogVersion: CatalogVersion; catalog: () => Catalog };
 type BenchmarksFlags = { model?: string; harness?: string; benchmark?: string; limit?: string };
-type ReviewsFlags = { model?: string; harness?: string; effort?: string; taskType?: string; windowDays?: string; mine?: boolean };
-type SubmitFlags = {
-  file?: string; model?: string; harness?: string; effort?: string; taskType?: string; taskSize?: string; finished?: string;
-  checks?: string; firstPass?: string; reviewRounds?: string; retries?: string; redoneByOther?: boolean;
-  mergeState?: string; failureModes?: string; reviewId?: string;
+type ReviewsFlags = {
+  model?: string; harness?: string; reviewerModel?: string; reviewerHarness?: string; taskType?: string;
+  relationship?: string; reporters?: string; windowDays?: string; mine?: boolean; limit?: string; offset?: string;
 };
 
 function command(parent: Command, path: CliCommandPath, values: Readonly<Record<string, string>> = {}): Command {
@@ -118,31 +118,6 @@ async function readReviewFile(file: string): Promise<unknown> {
   }
 }
 
-async function submitInput(options: SubmitFlags): Promise<ReviewInput> {
-  const { file, ...flags } = options;
-  if (file !== undefined) {
-    if (Object.keys(flags).length !== 0) throw new WomError('invalid_request');
-    return parseInput(ReviewInput, await readReviewFile(file));
-  }
-  const firstPass = flags.firstPass;
-  return parseInput(ReviewInput, {
-    review_id: flags.reviewId,
-    model_id: flags.model,
-    harness_id: flags.harness,
-    effort: flags.effort,
-    task_type: flags.taskType,
-    task_size: flags.taskSize,
-    finished: flags.finished,
-    checks: flags.checks === 'none' ? [] : flags.checks?.split(','),
-    first_pass: firstPass === undefined ? null : firstPass === 'true' ? true : firstPass === 'false' ? false : firstPass,
-    review_rounds: integerFlag(flags.reviewRounds) ?? 0,
-    retries: integerFlag(flags.retries) ?? 0,
-    redone_by_other: flags.redoneByOther ?? false,
-    merge_state: flags.mergeState,
-    failure_modes: flags.failureModes?.split(',') ?? [],
-  });
-}
-
 export async function runCli(argv: readonly string[], options: ProgramOptions): Promise<number> {
   protectProcess();
   try {
@@ -176,21 +151,25 @@ export async function runCli(argv: readonly string[], options: ProgramOptions): 
       const input = parseInput(BenchmarksInput, { ...opts, limit: integerFlag(opts.limit) });
       print(parseOutput(BenchmarksOutput, await offline.getBenchmarks(input)));
     });
-    command(program, 'reviews', { model: 'id', harness: 'id', effort: 'e', 'task-type': 't', 'window-days': 'n' })
-      .action(async (opts: ReviewsFlags) => {
-        const input = parseInput(ReviewsInput, {
-          model: opts.model, harness: opts.harness, effort: opts.effort, task_type: opts.taskType,
-          window_days: integerFlag(opts.windowDays), mine: opts.mine,
-        });
-        print(parseOutput(ReviewsOutput, await online().getReviews(input)));
+    command(program, 'reviews', {
+      model: 'id', harness: 'id', 'reviewer-model': 'id', 'reviewer-harness': 'id', 'task-type': 't',
+      relationship: 'r', reporters: 'kind', 'window-days': 'n', limit: 'n', offset: 'n',
+    }).action(async (opts: ReviewsFlags) => {
+      const input = parseInput(ReviewsInput, {
+        model: opts.model, harness: opts.harness, reviewer_model: opts.reviewerModel, reviewer_harness: opts.reviewerHarness,
+        task_type: opts.taskType, relationship: opts.relationship, reporters: opts.reporters,
+        window_days: integerFlag(opts.windowDays), mine: opts.mine, limit: integerFlag(opts.limit), offset: integerFlag(opts.offset),
       });
-    command(program, 'submit', {
-      file: 'path', model: 'id', harness: 'id', effort: 'e', 'task-type': 't', 'task-size': 's',
-      finished: 'f', checks: 'a,b', 'first-pass': 'true|false', 'review-rounds': 'n', retries: 'n',
-      'merge-state': 'state', 'failure-modes': 'a,b', 'review-id': 'id',
-    }).action(async (opts: SubmitFlags) => {
-      const input = await submitInput(opts);
+      print(parseOutput(ReviewsOutput, await online().getReviews(input)));
+    });
+    command(program, 'submit', { file: 'path' }).action(async (opts: { file?: string }) => {
+      if (opts.file === undefined) throw new WomError('invalid_request');
+      const input = parseInput(ReviewInput, await readReviewFile(opts.file));
       print(parseOutput(SubmitOutput, await online().submitReview(input)));
+    });
+    command(program, 'delete-review').action(async (value: string) => {
+      const id = parseInput(ReviewId, value);
+      print(parseOutput(ReviewDeleted, await serviceClient().deleteReview(id)));
     });
     command(program, 'vocab').action(() => print(parseOutput(VocabOutput, VOCAB)));
 
@@ -292,6 +271,12 @@ function installAdmin(program: Command): void {
     admin.setGroup(store(), id, slug);
     acknowledge();
   });
+  for (const [path, hidden] of [['admin hide-review', true], ['admin unhide-review', false]] as const) {
+    command(ops, path).action((value: string) => {
+      admin.setReviewHidden(store(), parseInput(ReviewId, value), hidden);
+      acknowledge();
+    });
+  }
   command(ops, 'admin backup').action(async (path: string) => {
     if (path === '') throw new WomError('invalid_request');
     await admin.backup(store(), path);

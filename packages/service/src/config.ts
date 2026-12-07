@@ -1,9 +1,6 @@
 import { isIP } from 'node:net';
 import {
   ANON_REVIEWS_PER_DAY_GLOBAL_DEFAULT,
-  MIN_GROUPS_DEFAULT,
-  MIN_GROUPS_MAX,
-  MIN_GROUPS_MIN,
   REVIEWS_CACHE_TTL_S_DEFAULT,
   Registration,
   WomError,
@@ -19,14 +16,13 @@ export type ServiceConfig = {
   trustedProxyHops: number;
   allowedOrigins: readonly string[];
   registration: Registration;
-  minGroups: number;
   anonDailyReviewCap: number;
   reviewsCacheTtlS: number;
 };
 
 const VARIABLES = [
   'WOM_HOST', 'WOM_PORT', 'WOM_DB', 'WOM_SNAPSHOT_PATH', 'WOM_PUBLIC_ORIGIN',
-  'WOM_TRUSTED_PROXY_HOPS', 'WOM_ALLOWED_ORIGINS', 'WOM_REGISTRATION', 'WOM_MIN_GROUPS',
+  'WOM_TRUSTED_PROXY_HOPS', 'WOM_ALLOWED_ORIGINS', 'WOM_REGISTRATION',
   'WOM_ANON_DAILY_REVIEW_CAP', 'WOM_REVIEWS_CACHE_TTL_S',
 ] as const;
 type Variable = (typeof VARIABLES)[number];
@@ -95,7 +91,6 @@ export function loadServiceConfig(
 
   return {
     host, port, dbPath, snapshotPath, publicOrigin, trustedProxyHops, allowedOrigins, registration: registration.data,
-    minGroups: integer(env.WOM_MIN_GROUPS ?? MIN_GROUPS_DEFAULT, MIN_GROUPS_MIN, MIN_GROUPS_MAX, 'WOM_MIN_GROUPS'),
     anonDailyReviewCap: integer(env.WOM_ANON_DAILY_REVIEW_CAP ?? ANON_REVIEWS_PER_DAY_GLOBAL_DEFAULT, 0, 1_000_000, 'WOM_ANON_DAILY_REVIEW_CAP'),
     reviewsCacheTtlS: integer(env.WOM_REVIEWS_CACHE_TTL_S ?? REVIEWS_CACHE_TTL_S_DEFAULT, 0, 3600, 'WOM_REVIEWS_CACHE_TTL_S'),
   };

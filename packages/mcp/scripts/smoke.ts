@@ -103,10 +103,10 @@ async function runClient(
       { error: 'invalid_request', fields: ['unknown_field'] }, true, 'reserved unknown key');
     await checkCall(client, record, session, LOOKUP.name, { query: 'one-1', kind: CANARY },
       { error: 'invalid_request', fields: ['kind'] }, true, 'bad enum');
-    await checkCall(client, record, session, SUBMIT.name, { ...REVIEW, review_rounds: CANARY },
-      { error: 'invalid_request', fields: ['review_rounds'] }, true, 'number as text');
-    await checkCall(client, record, session, SUBMIT.name, { ...REVIEW, first_pass: null },
-      { error: 'invalid_request', fields: ['checks', 'first_pass'] }, true, 'cross-field failure');
+    await checkCall(client, record, session, SUBMIT.name, { ...REVIEW, interactions: CANARY },
+      { error: 'invalid_request', fields: ['interactions'] }, true, 'number as text');
+    await checkCall(client, record, session, SUBMIT.name, { ...REVIEW, reasoning: CANARY + ' <' },
+      { error: 'invalid_request', fields: ['reasoning'] }, true, 'S10 rejection');
     await checkCall(client, record, session, LOOKUP.name, { query: 'throw' },
       { error: 'internal' }, true, 'throwing backend');
     await checkCall(client, record, session, LOOKUP.name, { query: 'extra' },
