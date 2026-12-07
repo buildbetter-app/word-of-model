@@ -30,6 +30,26 @@ docker port wom-local 8787/tcp  # Run in another terminal.
 
 Use the host port printed by `docker port` in your explicitly configured client origin. The container runs as `node`. A bind mount in place of the named volume needs mode 0700 and must be owned by the container service user. Do not run multiple replicas against the same file. Back up the volume, including before upgrades. For an externally reachable instance, put TLS in front, set `WOM_PUBLIC_ORIGIN` to your HTTPS origin, and set `WOM_TRUSTED_PROXY_HOPS` to the number of trusted proxy hops. The proxy must not buffer `text/event-stream`, which legacy MCP clients may receive. Configure the proxy to sanitize forwarded client-address headers; do not rely on a proxy count if clients can bypass that proxy.
 
+## Deploy on Fly.io
+
+The repository's `fly.toml` is the configuration of the public instance: one machine and one 1 GB volume. It builds the `fly` target of the `Dockerfile`. Fly mounts a volume owned by root, so that target starts as root only to give `/data` to the `node` user, then drops privileges before the service starts.
+
+```sh
+fly apps create <your-app>
+fly deploy --ha=false          # first deploy creates the volume named in fly.toml
+fly certs add <your-domain>    # then create the A and AAAA records it prints
+```
+
+Before deploying your own copy, change `app` and set `WOM_PUBLIC_ORIGIN` to your origin in `fly.toml`. Keep `WOM_TRUSTED_PROXY_HOPS = "2"`: Fly Proxy appends the client address and then the app's own address to `X-Forwarded-For`. Keep exactly one machine: SQLite has one writer, and rate limits and the aggregate cache live in the process.
+
+Run operator commands as the `node` user, so new files keep the right owner:
+
+```sh
+fly ssh console -C "setpriv --reuid=node --regid=node --init-groups node /app/wom.mjs admin --db /data/wom.sqlite invite create --group my-team --uses 5"
+```
+
+Fly takes a daily snapshot of the volume. For a consistent copy you control, use `admin backup` as described below and copy the file off the machine.
+
 ## Service settings
 
 Flags override the corresponding environment variables. Invalid settings stop startup with exit code 2 and identify the rejected setting without printing its value.
