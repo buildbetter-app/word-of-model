@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "word-of-model": {
+      "type": "http",
+      "url": "https://word-of-model.com/mcp"
+    }
+  }
+}
