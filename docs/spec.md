@@ -1788,7 +1788,7 @@ wom mcp
 
 `release.yml` runs on a `v*` tag push. It builds, runs the gate of 12.5 and requires the tag to equal `v` plus the bundle version. The draft attaches only a tarball with `wom.mjs`, its dependency-free bin manifest, `LICENSE` and `THIRD_PARTY_NOTICES.md`, plus `SHA256SUMS`. The workflow publishes nothing to npm and pushes no image.
 
-**No document in the repository may show `npx wom`, `npx word-of-model`, `npm install word-of-model` or `npm install wom`.** The npm name `wom` belongs to an unrelated package (1.0.5, "an offline markdown editor for Wechat MP") and `word-of-model` is unregistered, so anyone could take it [V]. The rule lifts when the owner holds the name (section 18).
+**No document in the repository may show `npx wom` or `npm install wom`.** The npm name `wom` belongs to an unrelated package (1.0.5, "an offline markdown editor for Wechat MP"). The project's package is `word-of-model`, which the owner holds; it installs two commands, `wom` and `word-of-model`, that run the same bundle.
 
 ---
 
