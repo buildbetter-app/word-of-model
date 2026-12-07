@@ -59,7 +59,7 @@ The words MUST, MUST NOT and MAY are used in their plain sense: a MUST is a done
 | LiteLLM and OpenRouter adapters; reseller listings; non-chat models | Not needed for the first useful answer; each adds an identity-resolution problem. | When a needed fact is missing from models.dev. |
 | Snapshot pull mode, signatures, hot reload, `catalog update` in the CLI | A replaceable snapshot is a replaceable allow-list. The bundle carries the catalog. | Not planned for the CLI. |
 | Pushing images, publishing to npm, publishing GitHub Releases automatically | Hosting and the npm name are owner decisions (section 18). | After those decisions. |
-| CORS, a web page, telemetry, pagination, MCP resources and prompts | No v0 consumer. | When one appears. |
+| CORS, telemetry, pagination, MCP resources and prompts | No v0 consumer. | When one appears. |
 | Duration, cost and token fields on reviews | Exact numbers are a covert channel and a fingerprint; they are not among the outcomes the owner asked for. | Bucketed enums, if a consumer asks. |
 | A second service replica | SQLite has one writer. | A different `Store`. |
 
@@ -864,7 +864,7 @@ Every success output of an operation (3.7, 3.9) and of a reporter route (4.2) ca
 | --- | --- |
 | Base | `/v1`. JSON only, UTF-8. Duplicate object members use the last value via `JSON.parse`. The strict schema then validates the result. |
 | Request headers | `Authorization: Bearer <ReporterToken>` where the table says so. `Content-Type: application/json` on every POST. `Wom-Contract: 1` optional. `Idempotency-Key` optional on `POST /v1/reviews`. |
-| Response headers | `Content-Type: application/json; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Wom-Contract: 1`. `Cache-Control: no-store` on every response to a request that carried `Authorization` and on every route marked "private", including every response to `GET /v1/reviews`; otherwise `public, max-age=60` (`max-age=3600` plus an `ETag` of the SHA-256 for `/v1/snapshot` and `/v1/vocab`). No CORS headers. |
+| Response headers | `Content-Type: application/json; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Wom-Contract: 1`. `Cache-Control: no-store` on every response to a request that carried `Authorization` and on every route marked "private", including every response to `GET /v1/reviews`; otherwise `public, max-age=60` (`max-age=3600` plus an `ETag` of the SHA-256 for `/v1/snapshot` and `/v1/vocab`). No CORS headers. The one response that is not JSON is the landing page at `GET /` (4.2). |
 | Receive timeouts | The listener allows 5 seconds to receive headers and 10 seconds to receive the complete request. Node checks for expired connections every second. |
 | Query parameters | Carry identifiers, so a model id with a slash needs no path encoding. An unknown parameter, a repeated parameter or a value outside its grammar is `invalid_request`. |
 | Errors | Always an `ErrorBody` with the status of 3.11. Unknown routes, wrong methods, malformed JSON and uncaught exceptions map to `not_found`, `method_not_allowed`, `invalid_request` and `internal`. The app sets fixed `notFound` and `onError` handlers. The Node listener reads finite response bodies before writing them. A response-body failure before headers yields 500 `internal`; a write failure after headers closes the connection without additional body bytes. Uncaught exceptions and unhandled rejections in `wom serve` and `wom mcp` write one fixed `{"error":"internal"}` line to stderr and exit 1. |
@@ -880,6 +880,7 @@ Every success output of an operation (3.7, 3.9) and of a reporter route (4.2) ca
 
 | Method and path | Auth | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
+| `GET /` | none (a token is ignored) | none; a query string is ignored and never read | 200 the landing page, `text/html; charset=utf-8` | |
 | `GET /healthz` | none | none | 200 `{ "ok": true }` | |
 | `GET /v1/status` | none (a token is ignored) | none | 200 `StatusOutput` | |
 | `GET /v1/vocab` | none | none | 200 `VocabOutput` | |
@@ -896,6 +897,8 @@ Every success output of an operation (3.7, 3.9) and of a reporter route (4.2) ca
 | `GET /mcp`, `DELETE /mcp` | | | 405 `method_not_allowed` | |
 
 There is no admin route. Operators use `wom admin` on the database file (6.1).
+
+**The landing page.** `GET /` is for a person who opens the service in a browser. The body is `renderLandingPage` from `@wom/contract` (`landing.ts`): reviewed static HTML that says what the service is, how to connect an agent, and where the source is. It is rendered once, when the service starts. The only value added to the static text is the operator's `WOM_PUBLIC_ORIGIN`, used to print the MCP endpoint; it is checked against a strict pattern and escaped, and when it is unset the page prints the path alone. Nothing from a request enters the page. The response adds two fixed headers: `Content-Security-Policy` (`default-src 'none'`, the page's one style element allowed by its SHA-256, no script) and `Referrer-Policy: no-referrer`. The page does not count against the read limit of 4.6.
 
 ### 4.3 Authentication and tokens
 
@@ -1450,6 +1453,7 @@ Numbers, booleans and null are not strings but are a channel too: a review holds
 | 18 | Committed registry files | Typed by maintainers. `source-aliases.json` holds upstream lookup keys bounded to `^[A-Za-z0-9._:/@+-]{1,96}$`; they are never served and never enter the snapshot. |
 | 19 | `THIRD_PARTY_NOTICES.md` | Upstream licence texts and copyright lines, for people. Never part of any response. |
 | 20 | Reviews written by one reporter and read by another | Public responses contain aggregate outcomes meeting the threshold in 9.3, with no individual row or reporter or group id. Overlapping queries or successive answers can expose information about one review. |
+| 21 | The landing page at `GET /` | Reviewed static HTML from `landing.ts` in the contract, plus the operator's public origin after a pattern check and escaping. E3 and the leaf walk require the served bytes to equal `renderLandingPage` exactly, and allow HTML on no other response. |
 
 ### 10.4 Enforcement
 
