@@ -1,0 +1,13 @@
+{
+  "name": "word-of-model",
+  "version": "0.1.0",
+  "description": "AI model and coding harness catalog, benchmarks, and delegation reviews.",
+  "mcpServers": {
+    "word-of-model": {
+      "httpUrl": "https://word-of-model.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${WOM_TOKEN:-}"
+      }
+    }
+  }
+}

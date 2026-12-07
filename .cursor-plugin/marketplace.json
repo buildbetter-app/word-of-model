@@ -1,0 +1,13 @@
+{
+  "name": "word-of-model",
+  "owner": {
+    "name": "BuildBetter"
+  },
+  "plugins": [
+    {
+      "name": "word-of-model",
+      "source": "./integrations/cursor",
+      "description": "AI model and coding harness catalog, benchmarks, and delegation reviews."
+    }
+  ]
+}
