@@ -25,7 +25,7 @@ function fail(check: string): never {
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 console.log(`CONTRACT_VERSION ${CONTRACT_VERSION}`);
-if (CONTRACT_VERSION !== 1) fail('CONTRACT_VERSION is not 1');
+if (CONTRACT_VERSION !== 2) fail('CONTRACT_VERSION is not 2');
 
 // 1. The workspace links resolve to TypeScript sources outside node_modules.
 for (const specifier of ['@wom/contract', '@wom/contract/fixtures']) {

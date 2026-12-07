@@ -23,7 +23,7 @@ export function fixtureCatalog(snapshot: Snapshot = FIXTURE_SNAPSHOT): Catalog {
         return malformed;
       }
       if (input.query === 'fixture-error') throw new Error('synthetic-dependency-diagnostic');
-      return { contract: 1, catalog_version: snapshot.catalog_version, status: 'not_found', matches: [], truncated: false };
+      return { contract: 2, catalog_version: snapshot.catalog_version, status: 'not_found', matches: [], truncated: false };
     },
     getBenchmarks(input) {
       if (input.model === 'alpha/one-1' && input.limit === 20 && input.harness === undefined && input.benchmark === undefined) {

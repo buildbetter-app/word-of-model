@@ -1,164 +1,196 @@
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { BREAKDOWN_MAX, CHECKS, EVIDENCE_HIGH_GROUPS, EVIDENCE_MEDIUM_GROUPS, FAILURE_MODES } from '@wom/contract';
-import type { Effort, HarnessId, IsoDate, ModelId, ReporterId, TaskType } from '@wom/contract';
-import { addReporter, newGroup } from '../aggregate.ts';
-import type { GroupTotals } from '../aggregate.ts';
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
+import { BEHAVIORS, REVIEWER_MODELS_MAX, REVIEWS_SCAN_MAX, TRAITS, WomError, reporterKind } from '@wom/contract';
+import type { Identity, IsoDate, ModelReview, ReporterId, ReviewsInput, ReviewsOutput } from '@wom/contract';
+import { WeightedMean } from '../aggregate.ts';
 
-export type ReviewFilter = {
-  model: ModelId | null;
-  harness: HarnessId | null;
-  effort: Effort | null;
-  task_type: TaskType | null;
-  from: IsoDate;
-  through: IsoDate;
-};
+export type ReviewFilter = Pick<ReviewsInput,
+  'model' | 'harness' | 'reviewer_model' | 'reviewer_harness' |
+  'relationship' | 'task_type' | 'reporters' | 'limit' | 'offset'
+> & { from: IsoDate; through: IsoDate };
 
-// JSON arrays of canonical snapshot ids, built once per service. They are bind
-// parameters, not persisted tables, and stay below SQLite's parameter-count limit.
 export type CatalogIds = { models: string; harnesses: string };
+export type ReviewResults = Pick<ReviewsOutput, 'summary' | 'by_reviewer_model' | 'reviews' | 'next_offset'>;
 
-export type CellKey = { model: ModelId; harness: HarnessId; effort: Effort };
+const dimensions = [
+  ['subject_model', 'model'], ['subject_harness', 'harness'],
+  ['reviewer_model', 'reviewer_model'], ['reviewer_harness', 'reviewer_harness'],
+] as const;
 
-export type ReviewTotals = {
-  summary: GroupTotals[];
-  breakdown: { key: CellKey; groups: GroupTotals[] }[];
-  truncated: boolean;
-};
-
-const outcome = 'r.infra_only = 0';
-const checkColumns = CHECKS.map((_, i) => `check_${i}` as const);
-const failureColumns = FAILURE_MODES.map((_, i) => `failure_${i}` as const);
-const modeSums = (field: 'checks' | 'failure_modes', columns: readonly string[]) => columns.map(
-  (column, i) => `SUM(${outcome} AND (r.${field} & ${1 << i}) <> 0) AS ${column}`,
-).join(', ');
-const sums = `
-  r.reporter_id AS reporter, COALESCE(p.group_slug, p.id) AS group_key,
-  COUNT(*) AS reviews,
-  SUM(r.infra_only) AS infra,
-  SUM(${outcome} AND r.finished = 'full') AS full,
-  SUM(${outcome} AND r.finished = 'none') AS none,
-  SUM(${outcome} AND r.checks <> 0) AS checked,
-  SUM(${outcome} AND r.first_pass IS 1) AS first_pass,
-  SUM(${outcome} AND r.merge_state IN ('merged', 'rejected')) AS decided,
-  SUM(${outcome} AND r.merge_state = 'merged') AS merged,
-  SUM(${outcome} AND r.redone_by_other = 1) AS redone,
-  SUM(CASE WHEN ${outcome} THEN r.review_rounds ELSE 0 END) AS rounds,
-  SUM(CASE WHEN ${outcome} THEN r.retries ELSE 0 END) AS retries,
-  MAX(CASE WHEN ${outcome} THEN r.created_on END) AS newest,
-  ${modeSums('checks', checkColumns)},
-  ${modeSums('failure_modes', failureColumns)}`;
-const cellColumns = 'r.model_id, r.harness_id, r.effort';
-const cellSelect = 'r.model_id AS model, r.harness_id AS harness, r.effort';
-
-const countFields = [
-  'reviews', 'infra', 'full', 'none', 'checked', 'first_pass', 'decided', 'merged',
-  'redone', 'rounds', 'retries', 'newest', ...checkColumns, ...failureColumns,
-].join(', ');
-const dimensions = 'model, harness, effort';
-const grouped = `wom_group(${countFields})`;
-
-function match(filter: ReviewFilter, ids: CatalogIds, mine: ReporterId | null): { from: string; bind: SQLInputValue[] } {
-  const where = ['p.revoked = 0', 'r.created_on BETWEEN ? AND ?'];
-  const bind: SQLInputValue[] = [filter.from, filter.through];
-  for (const [column, filterValue, canonical] of [
-    ['model_id', filter.model, ids.models], ['harness_id', filter.harness, ids.harnesses],
-  ] as const) {
-    where.push(filterValue === null ? `r.${column} IN (SELECT value FROM json_each(?))` : `r.${column} = ?`);
-    bind.push(filterValue ?? canonical);
+function boundedRange(db: DatabaseSync, filter: ReviewFilter, mine: ReporterId | null) {
+  const columns = mine === null
+    ? dimensions.flatMap(([column, key]) => filter[key] === undefined ? [] : [[column, filter[key]] as const])
+    : [['reporter_id', mine] as const];
+  const visible = mine === null ? 'r.hidden = 0 AND ' : '';
+  const dateBind = [filter.from, filter.through];
+  for (const [column, value] of columns) {
+    const index = column === 'reporter_id' ? 'reviews_by_reporter' : `reviews_by_${column}`;
+    const from = `FROM reviews r INDEXED BY ${index}`;
+    const range = `${visible}r.${column} = ? AND r.created_on BETWEEN ? AND ?`;
+    const bind = [value, ...dateBind];
+    const probe = db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 ${from} WHERE ${range} LIMIT ?)`)
+      .get(...bind, REVIEWS_SCAN_MAX + 1);
+    if (Number(probe?.n) <= REVIEWS_SCAN_MAX) return { from, range, bind };
   }
-  if (filter.effort !== null) {
-    where.push('r.effort = ?');
-    bind.push(filter.effort);
-  }
-  if (filter.task_type !== null) {
-    where.push('r.task_type = ?');
-    bind.push(filter.task_type);
-  }
-  const index = mine !== null ? 'reviews_by_reporter' : filter.model !== null ? 'reviews_by_model' : 'reviews_by_harness';
-  if (mine === null) where.push("p.identity = 'invite'");
-  else {
-    where.push('r.reporter_id = ?');
-    bind.push(mine);
-  }
-  return { from: `FROM reviews r INDEXED BY ${index} CROSS JOIN reporters p ON p.id = r.reporter_id WHERE ${where.join(' AND ')}`, bind };
+  throw new WomError('review_query_too_broad');
 }
 
-
-// SQLite owns grouping and invokes one exact vector reduction per reporter.
-// The state IDs are scoped to a single query and cleared on exceptional exits.
-export function createReviewQueries(db: DatabaseSync) {
-  const states = new Map<number, GroupTotals>();
-  let next = 0;
-  db.aggregate<number>('wom_group', {
-    varargs: true,
-    start() {
-      states.set(++next, newGroup());
-      return next;
-    },
-    step(state, ...values) {
-      addReporter(states.get(state)!, values as (number | string | null)[]);
-      return state;
-    },
-    result(state) {
-      const totals = states.get(state)!;
-      states.delete(state);
-      return JSON.stringify(totals, (_key, value: unknown) => typeof value === 'bigint' ? value.toString() : value);
-    },
-  });
-
-  function group(row: { totals: unknown }): GroupTotals {
-    const totals = JSON.parse(String(row.totals)) as GroupTotals;
-    for (const metric of totals.metrics) {
-      metric.sum = [BigInt(metric.sum[0]), BigInt(metric.sum[1])];
+function match(db: DatabaseSync, filter: ReviewFilter, ids: CatalogIds, mine: ReporterId | null) {
+  const { from, range, bind: rangeBind } = boundedRange(db, filter, mine);
+  const where = [range, 'p.revoked = 0'];
+  const bind: SQLInputValue[] = [...rangeBind];
+  for (const [column, key] of dimensions) {
+    const value = filter[key];
+    if (value === undefined) {
+      where.push(`r.${column} IN (SELECT value FROM json_each(?))`);
+      bind.push(key.endsWith('model') ? ids.models : ids.harnesses);
+    } else {
+      where.push(`r.${column} = ?`);
+      bind.push(value);
     }
-    return totals;
+  }
+  for (const key of ['task_type', 'relationship'] as const) {
+    const value = filter[key];
+    if (value === undefined) continue;
+    where.push(`r.${key} = ?`);
+    bind.push(value);
+  }
+  if (filter.reporters === 'invited') where.push("p.identity = 'invite'");
+  return {
+    sql: `${from} CROSS JOIN reporters p ON p.id = r.reporter_id WHERE ${where.join(' AND ')}`,
+    bind,
+  };
+}
+
+const groupKey = "CASE WHEN p.identity = 'invite' THEN COALESCE(p.group_slug, p.id) ELSE p.id END";
+const behaviorSums = BEHAVIORS.flatMap(key => [`SUM(r.${key}) AS ${key}`, `COUNT(r.${key}) AS n_${key}`]);
+const traitSums = TRAITS.map((key, bit) => `SUM((r.traits >> ${bit}) & 1) AS ${key}`);
+const counted = ' AND r.hidden = 0 AND r.subject_model <> r.reviewer_model';
+
+type SqlRow = Record<string, SQLOutputValue>;
+
+function summary(rows: Iterable<SqlRow>): ReviewResults['summary'] {
+  const overall = new WeightedMean();
+  const behaviors = BEHAVIORS.map(key => ({ key, mean: new WeightedMean() }));
+  const traits = TRAITS.map(key => ({ key, mean: new WeightedMean() }));
+  function closeGroup() {
+    overall.closeGroup();
+    for (const { mean } of behaviors) mean.closeGroup();
+    for (const { mean } of traits) mean.closeGroup();
   }
 
-  return (filter: ReviewFilter, ids: CatalogIds, mine: ReporterId | null, minGroups: number): ReviewTotals => {
-    const { from, bind } = match(filter, ids, mine);
-    const select = `SELECT ${sums} ${from} GROUP BY r.reporter_id`;
-    try {
-      const summary = db.prepare(`SELECT ${grouped} AS totals FROM (${select}) GROUP BY group_key`).all(...bind)
-        .map(row => group({ totals: row.totals }));
-      if (filter.model !== null && filter.harness !== null && filter.effort !== null) {
-        return { summary, breakdown: [], truncated: false };
-      }
-      // Rank complete cells from group-level evidence and review totals before
-      // materializing exact group vectors for the selected cells.
-      const evidence = mine !== null ? '3' : `CASE WHEN outcomes < ? THEN 4
-        WHEN outcomes >= ${EVIDENCE_HIGH_GROUPS} THEN 0
-        WHEN outcomes >= ${EVIDENCE_MEDIUM_GROUPS} THEN 1 ELSE 2 END`;
-      const cells = db.prepare(`WITH reporter_cells AS MATERIALIZED (
-          SELECT ${cellSelect}, ${sums} ${from} GROUP BY ${cellColumns}, r.reporter_id
-        ), cell_groups AS (
-          SELECT ${dimensions}, group_key, SUM(reviews) AS reviews, MAX(reviews > infra) AS has_outcome
-          FROM reporter_cells GROUP BY ${dimensions}, group_key
-        ), eligible AS (
-          SELECT ${dimensions}, SUM(reviews) AS size, SUM(has_outcome) AS outcomes
-          FROM cell_groups GROUP BY ${dimensions} HAVING outcomes > 0
-        ), ranked AS (
-          SELECT ${dimensions}, ROW_NUMBER() OVER (ORDER BY ${evidence},
-            CASE WHEN size >= 1000 THEN 4 WHEN size >= 100 THEN 3 WHEN size >= 10 THEN 2 ELSE 1 END DESC,
-            ${dimensions}) AS rank FROM eligible
-        ), chosen AS MATERIALIZED (SELECT * FROM ranked WHERE rank <= ?)
-        SELECT chosen.rank, chosen.model, chosen.harness, chosen.effort,
-          CASE WHEN chosen.rank <= ${BREAKDOWN_MAX} THEN ${grouped} END AS totals
-        FROM chosen JOIN reporter_cells USING (model, harness, effort)
-        GROUP BY chosen.rank, reporter_cells.group_key ORDER BY chosen.rank`);
-      const breakdown: ReviewTotals['breakdown'] = [];
-      let truncated = false;
-      for (const row of cells.iterate(...bind, ...(mine === null ? [minGroups] : []), BREAKDOWN_MAX + 1)) {
-        const rank = Number(row.rank);
-        if (rank > BREAKDOWN_MAX) { truncated = true; break; }
-        if (breakdown.length < rank) {
-          breakdown.push({ key: { model: row.model, harness: row.harness, effort: row.effort } as CellKey, groups: [] });
-        }
-        breakdown[rank - 1]!.groups.push(group({ totals: row.totals }));
-      }
-      return { summary, breakdown, truncated };
-    } finally {
-      states.clear();
-      next = 0;
+  let group: SQLOutputValue | undefined;
+  let reviews = 0;
+  let reporters = 0;
+  let invitedGroups = 0;
+  let newest = '';
+  for (const row of rows) {
+    if (group !== row.group_key) {
+      closeGroup();
+      group = row.group_key;
+      if (row.identity === 'invite') invitedGroups++;
     }
+    const count = Number(row.reviews);
+    reviews += count;
+    reporters++;
+    const day = String(row.newest);
+    if (day > newest) newest = day;
+    overall.addReporter(Number(row.overall_sum), count);
+    for (const { key, mean } of behaviors) mean.addReporter(Number(row[key]), Number(row[`n_${key}`]));
+    for (const { key, mean } of traits) mean.addReporter(Number(row[key]), count);
+  }
+  closeGroup();
+  return {
+    reviews, reporters, invited_groups: invitedGroups, overall: overall.mean(),
+    behaviors: Object.fromEntries(behaviors.map(({ key, mean }) => [key, mean.mean()])) as ReviewResults['summary']['behaviors'],
+    trait_rates: Object.fromEntries(traits.filter(({ mean }) => mean.reported).map(({ key, mean }) => [key, mean.mean()])),
+    newest_review_month: newest === '' ? null : newest.slice(0, 7),
+  };
+}
+
+function reviewerModels(rows: Iterable<SqlRow>): ReviewResults['by_reviewer_model'] {
+  const result: ReviewResults['by_reviewer_model'] = [];
+  let model: string | undefined;
+  let group: SQLOutputValue | undefined;
+  let mean = new WeightedMean();
+  let reviews = 0;
+  let reporters = 0;
+  function closeModel() {
+    if (model === undefined) return;
+    mean.closeGroup();
+    const overall = mean.mean();
+    if (overall === null) throw new WomError('internal');
+    result.push({ model_id: model, reviews, reporters, overall });
+  }
+  for (const row of rows) {
+    if (model !== row.reviewer_model) {
+      closeModel();
+      model = String(row.reviewer_model);
+      group = undefined;
+      mean = new WeightedMean();
+      reviews = 0;
+      reporters = 0;
+    }
+    if (group !== row.group_key) {
+      mean.closeGroup();
+      group = row.group_key;
+    }
+    const count = Number(row.reviews);
+    reviews += count;
+    reporters++;
+    mean.addReporter(Number(row.overall_sum), count);
+  }
+  closeModel();
+  return result;
+}
+
+function review(row: SqlRow): ModelReview {
+  return {
+    review_id: row.id as ModelReview['review_id'], created_on: row.created_on as IsoDate,
+    subject: { model_id: String(row.subject_model), harness_id: String(row.subject_harness), effort: row.subject_effort as ModelReview['subject']['effort'] },
+    reviewer: { model_id: String(row.reviewer_model), harness_id: String(row.reviewer_harness), effort: row.reviewer_effort as ModelReview['reviewer']['effort'] },
+    self_review: row.subject_model === row.reviewer_model,
+    reporter_kind: reporterKind(row.identity as Identity),
+    relationship: row.relationship as ModelReview['relationship'],
+    task_type: row.task_type as ModelReview['task_type'],
+    interactions: Number(row.interactions), overall: Number(row.overall),
+    behaviors: Object.fromEntries(BEHAVIORS.flatMap(key => row[key] === null ? [] : [[key, row[key]]])),
+    traits: TRAITS.filter((_, i) => (Number(row.traits) & 2 ** i) !== 0),
+    reasoning: row.reasoning as string,
+    ...(row.hidden === 1 ? { hidden: true } : {}),
+  };
+}
+
+export function createReviewQueries(db: DatabaseSync) {
+  return (filter: ReviewFilter, ids: CatalogIds, mine: ReporterId | null): ReviewResults => {
+    const { sql, bind } = match(db, filter, ids, mine);
+    const totals = summary(db.prepare(`SELECT ${groupKey} AS group_key, p.identity, COUNT(*) AS reviews,
+      SUM(r.overall) AS overall_sum, MAX(r.created_on) AS newest,
+      ${behaviorSums.join(', ')}, ${traitSums.join(', ')}
+      ${sql}${counted} GROUP BY r.reporter_id ORDER BY group_key`).iterate(...bind));
+
+    const models = reviewerModels(db.prepare(`WITH reporter_models AS MATERIALIZED (
+        SELECT r.reviewer_model, r.reporter_id, ${groupKey} AS group_key, COUNT(*) AS reviews, SUM(r.overall) AS overall_sum
+        ${sql}${counted} GROUP BY r.reviewer_model, r.reporter_id
+      ), ranked AS (
+        SELECT reviewer_model, SUM(reviews) AS size FROM reporter_models
+        GROUP BY reviewer_model ORDER BY size DESC, reviewer_model LIMIT ${REVIEWER_MODELS_MAX}
+      )
+      SELECT reporter_models.* FROM ranked JOIN reporter_models USING (reviewer_model)
+      ORDER BY ranked.size DESC, reviewer_model, group_key`).iterate(...bind));
+
+    // Page before reading the reasoning column. The extra sequence supplies next_offset.
+    const page = db.prepare(`WITH page AS MATERIALIZED (
+        SELECT r.seq, p.identity ${sql} ORDER BY r.created_on DESC, r.seq DESC LIMIT ? OFFSET ?
+      )
+      SELECT r.id, r.created_on, r.subject_model, r.subject_harness, r.subject_effort,
+        r.reviewer_model, r.reviewer_harness, r.reviewer_effort, r.relationship, r.task_type, r.interactions, r.overall,
+        ${BEHAVIORS.map(key => `r.${key}`).join(', ')}, r.traits, r.reasoning, r.hidden, page.identity
+      FROM page CROSS JOIN reviews r USING (seq) ORDER BY r.created_on DESC, r.seq DESC`)
+      .all(...bind, filter.limit + 1, filter.offset);
+    return {
+      summary: totals, by_reviewer_model: models,
+      reviews: page.slice(0, filter.limit).map(review),
+      next_offset: page.length > filter.limit ? filter.offset + filter.limit : null,
+    };
   };
 }

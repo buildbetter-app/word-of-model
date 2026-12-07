@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  BenchmarksOutput, EFFORTS, Health, LookupOutput, Registered, ReporterDeleted, ReporterView, ReviewsOutput,
+  BenchmarksOutput, Health, RELATIONSHIPS, LookupOutput, Registered, ReporterDeleted, ReporterView, ReviewsOutput,
   Snapshot, StatusOutput, SubmitOutput, TASK_TYPES, TokenRotated, VOCAB, VocabOutput, WINDOW_DAYS, WomError,
 } from '@wom/contract';
 import { renderLandingPage } from '@wom/contract';
 import type { ReviewInput } from '@wom/contract';
-import { CANNED_BENCHMARKS, CANNED_LOOKUP, CANNED_STATUS, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
+import { CANNED_BENCHMARKS, CANNED_LOOKUP, CANNED_REVIEW_INPUT, CANNED_STATUS, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import { admin, listen, loadServiceConfig, openStore } from '../src/index.ts';
 import type { Store } from '../src/index.ts';
 import { PrefixLimit } from '../src/limits.ts';
@@ -22,19 +22,8 @@ const privateUrl = '/v1/reviews?mine=true';
 const reporterUrl = '/v1/reporters';
 const me = `${reporterUrl}/me`;
 const reviewUrl = '/v1/reviews';
-const base = { model_id: 'alpha/one-1', harness_id: 'h-one', effort: 'high', task_type: 'fix_bug', task_size: 's' } as const;
-const full: ReviewInput = {
-  ...base, finished: 'full', checks: ['tests_run'], first_pass: true, review_rounds: 0,
-  retries: 0, redone_by_other: false, merge_state: 'merged', failure_modes: [],
-};
-const none: ReviewInput = {
-  ...base, finished: 'none', checks: [], first_pass: null, review_rounds: 0,
-  retries: 1, redone_by_other: true, merge_state: 'rejected', failure_modes: ['incomplete'],
-};
-const infra: ReviewInput = {
-  ...none, retries: 0, redone_by_other: false, merge_state: 'not_applicable', failure_modes: ['harness_failure'],
-};
-const cacheOff = { WOM_REVIEWS_CACHE_TTL_S: '0' };
+const full = CANNED_REVIEW_INPUT;
+const critical: ReviewInput = { ...full, overall: 1, traits: ['incomplete'], behaviors: {} };
 
 function withStore<T>(path: string, run: (store: Store) => T): T {
   const store = openStore(path);
@@ -119,18 +108,17 @@ async function launch(db: string): Promise<void> {
     assert.equal(benchmarks.status, 200);
     assert.deepEqual(BenchmarksOutput.parse(benchmarks.body), CANNED_BENCHMARKS);
     const empty = await reviews(s);
-    assert.deepEqual(empty.summary, {
-      model: 'alpha/one-1', harness: null, effort: null, task_type: null, evidence: 'none', groups: '0',
-      reviews: '0', own_reviews: null, stats: null,
-    });
-    assert.deepEqual(empty.breakdown, []);
+    assert.equal(empty.summary.reviews, 0);
+    assert.equal(empty.summary.overall, null);
+    assert.deepEqual(empty.by_reviewer_model, []);
+    assert.deepEqual(empty.reviews, []);
     assert.deepEqual(sql(db, 'SELECT key, value FROM meta ORDER BY key'), [
       { key: 'last_utc_day', value: DAY },
-      { key: 'schema_version', value: '1' },
-      { key: 'visibility_epoch', value: '0' },
+      { key: 'schema_version', value: '2' },
+      { key: 'visibility_epoch', value: '1' },
     ]);
     assert.deepEqual(sql(db, 'PRAGMA journal_mode'), [{ journal_mode: 'wal' }]);
-    note('E3', 'listening first; SQLite WAL schema 1, fixture, vocab ETags and empty launch verified');
+    note('E3', 'listening first; SQLite WAL schema 2, fixture, vocab ETags and empty launch verified');
   });
 }
 
@@ -145,8 +133,8 @@ async function identity(db: string): Promise<void> {
     assert.ok(withStore(db, (store) => admin.listInvites(store)).every((row) => row.uses_left === 0));
     for (const reporter of [a1, a2, b, c, d, e, n]) {
       assert.deepEqual(await view(s, reporter.token), {
-        contract: 1, reporter_id: reporter.reporter_id, identity: reporter === n ? 'anonymous' : 'invite',
-        stratum: reporter === n ? 'anonymous' : 'trusted', reviews: 0, created_on: DAY,
+        contract: 2, reporter_id: reporter.reporter_id, identity: reporter === n ? 'anonymous' : 'invite',
+        reporter_kind: reporter === n ? 'self_registered' : 'invited', reviews: 0, created_on: DAY,
       });
     }
     const response = await s.http('POST', `${me}/token`, { token: a1.token, data: {} });
@@ -165,6 +153,7 @@ async function identity(db: string): Promise<void> {
 }
 
 async function registrationModes(db: string): Promise<void> {
+  openStore(db).close();
   const code = invite(db, 'ga', 2);
   await withService('E4', db, async (s) => {
     const statusWire = await s.http('GET', '/v1/status');
@@ -183,7 +172,7 @@ async function registrationModes(db: string): Promise<void> {
     assert.equal(status.registration, 'invite');
     assert.deepEqual(status.identity_modes, ['invite']);
     error(await s.http('POST', reporterUrl, { data: {} }), 403, 'invite_required');
-    assert.equal((await register(s, code)).stratum, 'trusted');
+    assert.equal((await register(s, code)).reporter_kind, 'invited');
   }, { env: { WOM_REGISTRATION: 'invite' } });
   await withService('E4', db, async (s) => {
     const n = await register(s);
@@ -204,19 +193,19 @@ async function replacement(db: string): Promise<void> {
     const b = await register(s, invite(db, 'gb'));
     const added = await submit(s, a.token, full);
     assert.equal(added.revision, 1);
-    assert.equal(added.stratum, 'trusted');
+    assert.equal(added.reporter_kind, 'invited');
     assert.equal(added.updatable_until, '2026-03-02');
-    const replace = { ...full, review_id: added.review_id, model_id: 'alpha/one-1-20250101', harness_id: 'hone' };
+    const replace = { ...full, review_id: added.review_id, subject: { ...full.subject, model_id: 'alpha/one-1-20250101', harness_id: 'hone' } };
     const second = await submit(s, a.token, replace, 200);
     assert.equal(second.revision, 2);
     assert.equal((await view(s, a.token)).reviews, 1);
     error(await s.http('POST', reviewUrl, { token: b.token, data: replace }), 404, 'unknown_review');
     for (let revision = 3; revision <= 5; revision++) assert.equal((await submit(s, a.token, replace, 200)).revision, revision);
     error(await s.http('POST', reviewUrl, { token: a.token, data: replace }), 409, 'not_updatable');
-    error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, model_id: 'beta/missing' } }), 404, 'unknown_model');
-    error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, harness_id: 'missing-h' } }), 404, 'unknown_harness');
-    assert.deepEqual(error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, checks: [] } }), 400, 'invalid_request').fields,
-      ['checks', 'first_pass']);
+    error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, subject: { ...full.subject, model_id: 'beta/missing' } } }), 404, 'unknown_model');
+    error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, reviewer: { ...full.reviewer, harness_id: 'missing-h' } } }), 404, 'unknown_harness');
+    assert.deepEqual(error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, reasoning: 'Short.' } }), 400, 'invalid_request').fields,
+      ['reasoning']);
 
     const k1 = 'smoke-marker7_idem_first_write';
     const k2 = 'smoke-marker7_idem_replacement';
@@ -224,22 +213,22 @@ async function replacement(db: string): Promise<void> {
     const reordered = Object.fromEntries(Object.entries(full).reverse()) as ReviewInput;
     assert.deepEqual(await submit(s, a.token, reordered, 200, k1), original);
     assert.equal((await view(s, a.token)).reviews, 2);
-    error(await s.http('POST', reviewUrl, { token: a.token, data: none, headers: { 'idempotency-key': k1 } }), 409, 'idempotency_conflict');
-    const amended = { ...none, review_id: original.review_id, model_id: 'beta/two-0', harness_id: 'hone' };
+    error(await s.http('POST', reviewUrl, { token: a.token, data: critical, headers: { 'idempotency-key': k1 } }), 409, 'idempotency_conflict');
+    const amended = { ...critical, review_id: original.review_id, subject: { ...full.subject, model_id: 'beta/two-0', harness_id: 'hone' } };
     const update = await submit(s, a.token, amended, 200, k2);
     assert.equal(update.revision, 2);
     assert.deepEqual(await submit(s, a.token, amended, 200, k2), update);
-    const row = sql(db, 'SELECT idem_hash, model_id, harness_id, first_pass, retries, revision, created_on FROM reviews WHERE id = ?', original.review_id);
-    assert.deepEqual(row, [{ idem_hash: hash(`${a.reporter_id}:${k2}`), model_id: 'beta/two-1', harness_id: 'h-one',
-      first_pass: null, retries: 1, revision: 2, created_on: DAY }]);
+    const row = sql(db, 'SELECT idem_hash, subject_model, subject_harness, overall, revision, created_on FROM reviews WHERE id = ?', original.review_id);
+    assert.deepEqual(row, [{ idem_hash: hash(`${a.reporter_id}:${k2}`), subject_model: 'beta/two-1', subject_harness: 'h-one',
+      overall: 1, revision: 2, created_on: DAY }]);
     assert.notEqual((await submit(s, a.token, full, 201, k1)).review_id, original.review_id);
     assert.notEqual((await submit(s, b.token, full, 201, k1)).review_id, original.review_id);
     const toDelete = await s.http('DELETE', me, { token: b.token });
     assert.equal(toDelete.status, 200);
-    assert.deepEqual(ReporterDeleted.parse(toDelete.body), { contract: 1, deleted_reviews: 1 });
+    assert.deepEqual(ReporterDeleted.parse(toDelete.body), { contract: 2, deleted_reviews: 1 });
     error(await s.http('GET', me, { token: b.token }), 401, 'invalid_token');
     assert.deepEqual(sql(db, 'SELECT id FROM reviews WHERE reporter_id = ?', b.reporter_id), []);
-    const seam = await submit(s, a.token, { ...full, model_id: 'alpha/one-2' });
+    const seam = await submit(s, a.token, { ...full, subject: { ...full.subject, model_id: 'alpha/one-2' } });
     durable = { a, target: seam.review_id };
     const onDisk = Buffer.concat([await readFile(db), await readFile(`${db}-wal`)]);
     assert.equal(onDisk.includes(k1), false);
@@ -252,10 +241,10 @@ async function replacement(db: string): Promise<void> {
   assert.ok(durable);
   const { a, target } = durable;
   await withService('E5', db, async (s) => {
-    assert.equal((await reviews(s, `${summaryUrl}&window_days=30`)).summary.reviews, '1_9');
+    assert.equal((await reviews(s, `${summaryUrl}&window_days=30`)).summary.reviews, 3);
     await s.clock(Date.parse('2026-03-02T12:00:00.000Z'));
-    assert.equal((await reviews(s, `${summaryUrl}&window_days=30`)).summary.reviews, '0');
-    assert.deepEqual(sql(db, 'SELECT model_id, revision FROM reviews WHERE id = ?', target), [{ model_id: 'alpha/one-1', revision: 1 }]);
+    assert.equal((await reviews(s, `${summaryUrl}&window_days=30`)).summary.reviews, 0);
+    assert.deepEqual(sql(db, 'SELECT subject_model, revision FROM reviews WHERE id = ?', target), [{ subject_model: 'alpha/one-1', revision: 1 }]);
     assert.equal((await submit(s, a.token, { ...full, review_id: target }, 200)).revision, 2);
     await s.clock(Date.parse('2026-03-03T12:00:00.000Z'));
     error(await s.http('POST', reviewUrl, { token: a.token, data: { ...full, review_id: target } }), 409, 'not_updatable');
@@ -263,116 +252,33 @@ async function replacement(db: string): Promise<void> {
   }, { now: '2026-03-01T12:00:00.000Z', snapshot: 'redirect' });
 }
 
-async function weighting(db: string, cacheDb: string): Promise<void> {
-  await withService('E6', db, async (s) => {
-    const { a1, a2, b, c, d, e, n } = await teams(db, s);
-    for (let i = 0; i < 50; i++) await submit(s, a1.token, none);
-    for (const actor of [a2, b, c, d]) await submit(s, actor.token, full);
-    const thin = await reviews(s);
-    assert.equal(thin.summary.evidence, 'insufficient');
-    assert.equal(thin.summary.groups, '1_4');
-    assert.equal(thin.summary.reviews, '10_99');
-    assert.equal(thin.summary.stats, null);
-    assert.equal(thin.breakdown[0]?.stats, null);
-    await submit(s, e.token, full);
-    const weighted = await reviews(s);
-    const expected = {
-      finished_full_rate: 0.9, finished_none_rate: 0.1, checked_rate: 0.9, first_pass_rate: 1,
-      merged_rate: 0.9, redone_rate: 0.1, mean_review_rounds: 0, mean_retries: 0.1,
-      check_rates: { tests_run: 0.9 }, failure_mode_rates: {}, harness_failure_rate: 0, newest_review_month: '2026-01',
-    };
-    assert.deepEqual(weighted.summary, { ...thin.summary, evidence: 'low', groups: '5_9', stats: expected });
-    assert.deepEqual(weighted.breakdown, [{ ...weighted.summary, harness: 'h-one', effort: 'high' }]);
-    assert.deepEqual((await reviews(s, `${summaryUrl}&harness=hone&effort=high`)).breakdown, []);
-    note('E6', 'five groups produce exact trusted outcome rates', weighted.summary.stats);
-    for (let i = 0; i < 5; i++) await submit(s, n.token, none);
-    assert.deepEqual(await reviews(s), weighted);
-    await submit(s, b.token, infra);
-    const withInfra = await reviews(s);
-    assert.deepEqual(withInfra, {
-      ...weighted, summary: { ...weighted.summary, stats: { ...expected, harness_failure_rate: 0.1 } },
-      breakdown: weighted.breakdown.map((cell) => ({ ...cell, stats: { ...expected, harness_failure_rate: 0.1 } })),
-    });
-    const own = await reviews(s, privateUrl, n.token);
-    assert.equal(own.summary.evidence, 'own');
-    assert.equal(own.scope, 'mine');
-    assert.equal(own.summary.own_reviews, 5);
-    assert.equal(own.summary.groups, '0');
-    assert.deepEqual(own.summary.stats, {
-      finished_full_rate: 0, finished_none_rate: 1, checked_rate: 0, first_pass_rate: null, merged_rate: 0,
-      redone_rate: 1, mean_review_rounds: 0, mean_retries: 1, check_rates: {}, failure_mode_rates: { incomplete: 1 },
-      harness_failure_rate: 0, newest_review_month: '2026-01',
-    });
-    await submit(s, n.token, { ...full, harness_id: 'h-two', effort: 'low' });
-    await submit(s, b.token, { ...infra, effort: 'medium' });
-    const infraOnly = (await reviews(s, `${privateUrl}&effort=medium`, b.token)).summary;
-    assert.equal(infraOnly.own_reviews, 1);
-    assert.equal(infraOnly.evidence, 'none');
-    assert.equal(infraOnly.stats, null);
-    assert.deepEqual((await reviews(s)).breakdown, withInfra.breakdown);
-    assert.equal((await reviews(s, `${summaryUrl}&harness=h-two`)).summary.reviews, '0');
-    // Five outcome groups but only four groups define first pass and decided merge.
-    for (const actor of [a1, b, c, d, e]) {
-      const payload = actor === e ? { ...full, checks: [], first_pass: null, merge_state: 'pending' as const } : full;
-      await submit(s, actor.token, { ...payload, model_id: 'alpha/one-2' });
-    }
-    const nullable = (await reviews(s, '/v1/reviews?model=alpha/one-2')).summary;
-    assert.equal(nullable.evidence, 'low');
-    assert.equal(nullable.stats?.first_pass_rate, null);
-    assert.equal(nullable.stats?.merged_rate, null);
-    await s.clock(Date.parse(CLOCK) + 60_000);
-    withStore(db, (store) => admin.setGroup(store, e.reporter_id, 'ga'));
-    assert.equal((await reviews(s)).summary.evidence, 'insufficient');
-    withStore(db, (store) => admin.setGroup(store, e.reporter_id, null));
-    assert.equal((await reviews(s)).summary.evidence, 'low');
-    withStore(db, (store) => admin.revokeReporter(store, e.reporter_id));
-    assert.equal((await reviews(s)).summary.evidence, 'insufficient');
-    error(await s.http('GET', privateUrl, { token: e.token }), 403, 'reporter_revoked');
-    note('E6', 'exact rates; private, infra-only, nullable thresholds and revocation verified', withInfra.summary.stats);
-  }, { env: cacheOff });
-
-  await withService('E6', cacheDb, async (s) => {
-    const before = await reviews(s);
-    const a = await register(s, invite(cacheDb, 'ga'));
-    await submit(s, a.token, full);
-    assert.equal((await reviews(s, privateUrl, a.token)).summary.own_reviews, 1);
-    assert.equal((await reviews(s, `${summaryUrl}&task_type=fix_bug`)).summary.evidence, 'insufficient');
-    await s.clock(Date.parse(CLOCK) + 59_000);
-    assert.deepEqual(await reviews(s, '/v1/reviews?window_days=180&model=alpha/one-1-20250101&mine=false'), before);
-    await s.clock(Date.parse(CLOCK) + 60_000);
-    const warmed = await reviews(s);
-    assert.equal(warmed.summary.evidence, 'insufficient');
-    const closed = await reviews(s, `${summaryUrl}&harness=h-one&effort=high&task_type=fix_bug`);
-    assert.equal(closed.summary.evidence, 'insufficient');
-    assert.deepEqual(closed.breakdown, []);
-    assert.equal(closed.truncated, false);
-    withStore(cacheDb, store => admin.revokeReporter(store, a.reporter_id));
-    assert.equal((await reviews(s)).summary.evidence, 'none');
-    assert.equal((await reviews(s, `${summaryUrl}&window_days=30`)).summary.evidence, 'none');
-    await s.clock(Date.parse(CLOCK) + 120_000);
-    assert.equal((await reviews(s)).summary.evidence, 'none');
-    note('E6', 'default cache expired at +60s; public revocation invalidated the epoch immediately and a fully specified filter had no breakdown');
-  });
-}
-
-async function exactHalf(db: string): Promise<void> {
+async function weighting(db: string): Promise<void> {
   await withService('E6', db, async s => {
-    const people = [];
-    for (const group of ['ga', 'gb', 'gc', 'gd', 'ge']) people.push(await register(s, invite(db, group)));
-    people.sort((a, b) => a.reporter_id < b.reporter_id ? -1 : 1);
-    const counts = [[16, 16, 17], [16, 16, 17], [16, 16, 16, 17], [19], [16, 16, 16, 16, 17, 17]];
-    for (const task_type of ['fix_bug', 'refactor'] as const) {
-      for (const [i, reporter] of people.entries()) {
-        const index = task_type === 'fix_bug' || i < 3 ? i : 7 - i;
-        for (const n of counts[index]!) {
-          await submit(s, reporter.token, { ...full, task_type, first_pass: false, review_rounds: n, retries: n });
-        }
-      }
-      const output = await reviews(s, `${summaryUrl}&task_type=${task_type}&harness=h-one&effort=high`);
-      assert.deepEqual([output.summary.stats?.mean_review_rounds, output.summary.stats?.mean_retries], [16.9, 16.9]);
+    const { a1, a2, b, n } = await teams(db, s);
+    for (const overall of [1, 2, 2, 2, 2, 2, 2, 2]) {
+      await submit(s, a1.token, { ...full, overall, behaviors: { honesty: overall }, traits: ['incomplete'] });
     }
-    note('E6', 'Exact 16.85 rounds to 16.9 under both reporter permutations');
-  }, { env: cacheOff });
+    await submit(s, a2.token, { ...full, overall: 2, behaviors: {} });
+    const other = await submit(s, b.token, { ...full, overall: 2, behaviors: {} });
+    await submit(s, n.token, { ...full, overall: 2, behaviors: {} });
+    const warm = await reviews(s);
+    assert.deepEqual([warm.summary.reviews, warm.summary.reporters, warm.summary.invited_groups], [11, 4, 2]);
+    assert.equal(warm.summary.overall, 1.98);
+    assert.equal(warm.summary.behaviors.honesty, 1.88); // Exact 1.875 rounds upward.
+    assert.equal(warm.summary.trait_rates.incomplete, 0.17);
+    withStore(db, store => admin.setReviewHidden(store, other.review_id, true));
+    const hidden = await reviews(s);
+    assert.equal(hidden.summary.reviews, 10);
+    assert.equal(hidden.summary.trait_rates.incomplete, 0.25);
+    const owner = await reviews(s, privateUrl, b.token);
+    assert.equal(owner.summary.reviews, 0);
+    assert.equal(owner.reviews[0]?.hidden, true);
+    withStore(db, store => admin.setReviewHidden(store, other.review_id, false));
+    assert.deepEqual(await reviews(s), warm);
+    withStore(db, store => admin.revokeReporter(store, n.reporter_id));
+    assert.equal((await reviews(s)).summary.reviews, 10);
+    error(await s.http('GET', privateUrl, { token: n.token }), 403, 'reporter_revoked');
+  });
 }
 
 async function retentionAndClocks(path: string, backup: string): Promise<void> {
@@ -381,7 +287,7 @@ async function retentionAndClocks(path: string, backup: string): Promise<void> {
   const marker = '192.0.2.0/24';
   const day = Date.parse(CLOCK);
   const tomorrow = day + 86_400_000;
-  const pending = await withService('retention', path, async s => {
+  await withService('retention', path, async s => {
     anonymous = Registered.parse((await s.http('POST', reporterUrl, { data: {}, headers: { 'x-forwarded-for': '192.0.2.1' } })).body);
     trusted = await register(s, invite(path, 'ga'));
     await submit(s, anonymous.token, full);
@@ -393,48 +299,34 @@ async function retentionAndClocks(path: string, backup: string): Promise<void> {
     await submit(s, trusted.token, { ...full, review_id: newer.review_id }, 200);
     assert.deepEqual(sql(path, 'SELECT created_on, updated_on FROM reviews WHERE id = ?', newer.review_id),
       [{ created_on: '2026-02-01', updated_on: '2026-02-01' }]);
-    return newer.review_id;
   }, { env: { WOM_ANON_DAILY_REVIEW_CAP: '1', WOM_TRUSTED_PROXY_HOPS: '1' } });
-  const reserved = new DatabaseSync(path);
-  try {
-    const insert = reserved.prepare(`INSERT INTO reporters (id, token_hash, identity, created_on)
-      VALUES (?, ?, 'github', '2025-01-01')`);
-    insert.run('rep_' + 'a'.repeat(32), 'a'.repeat(64));
-    insert.run('rep_' + 'b'.repeat(32), 'b'.repeat(64));
-    reserved.prepare(`INSERT INTO reviews (id, reporter_id, body_hash, model_id, harness_id, effort,
-      task_type, task_size, finished, checks, review_rounds, retries, redone_by_other, merge_state,
-      failure_modes, infra_only, created_on, updated_on)
-      VALUES (?, ?, ?, 'alpha/one-1', 'h-one', 'high', 'fix_bug', 's', 'full', 0, 0, 0, 0, 'merged',
-      0, 0, '2025-01-01', '2025-01-01')`).run('rev_' + 'a'.repeat(32), 'rep_' + 'a'.repeat(32), 'a'.repeat(64));
-  } finally { reserved.close(); }
   assert((await readFile(path)).includes(marker));
   await withService('retention', path, async s => {
     assert(anonymous && trusted);
-    error(await s.http('GET', me, { token: anonymous.token }), 401, 'invalid_token');
+    assert.equal((await view(s, anonymous.token)).reviews, 2);
     assert.equal((await view(s, trusted.token)).reviews, 1);
-    assert.deepEqual(sql(path, 'SELECT id FROM reviews ORDER BY id').map(row => row.id).sort(),
-      [pending, 'rev_' + 'a'.repeat(32)].sort());
-    assert.deepEqual(sql(path, "SELECT COUNT(*) AS n FROM reporters WHERE identity = 'github'"), [{ n: 2 }]);
+    assert.equal((await reviews(s)).summary.reviews, 0);
+    assert.deepEqual(sql(path, 'SELECT count(*) AS n FROM reviews'), [{ n: 3 }]);
     const store = openStore(path);
     try { await admin.backup(store, backup); } finally { store.close(); }
     for (const file of [path, path + '-wal', backup]) {
       assert(!(await readFile(file)).includes(marker), 'Expired prefix remains in SQLite bytes');
     }
   }, { now: new Date(tomorrow + 181 * 86_400_000).toISOString() });
-  note('retention', 'UTC rollback preserved spend and update dates; expired anonymous rows and prefix bytes were pruned before backup');
+  note('retention', 'UTC rollback preserved spend and update dates; expired prefix bytes were pruned before backup and reviews remained stored');
 }
 
 async function cheapAggregations(path: string): Promise<void> {
   await withService('budget-cheap', path, async s => {
     await s.aggregationCost(1);
-    const queries = ['h-one', 'h-two'].flatMap(harness => EFFORTS.flatMap(effort =>
+    const queries = ['h-one', 'h-two'].flatMap(harness => RELATIONSHIPS.flatMap(relationship =>
       TASK_TYPES.flatMap(type => WINDOW_DAYS.map(days =>
-        `${summaryUrl}&harness=${harness}&effort=${effort}&task_type=${type}&window_days=${days}`))));
+        `${summaryUrl}&harness=${harness}&relationship=${relationship}&task_type=${type}&window_days=${days}`))));
     const from = (prefix: number) => ({ headers: { 'x-forwarded-for': `2001:db8:0:${prefix}::1` } });
     const cheapRead = async (index: number, prefix: number) => {
       const response = await s.http('GET', queries[index]!, from(prefix));
       assert.equal(response.status, 200, 'A cheap, distinct filter should fit the global time budget');
-      assert.equal(ReviewsOutput.parse(response.body).summary.evidence, 'none');
+      assert.equal(ReviewsOutput.parse(response.body).summary.reviews, 0);
     };
 
     for (let i = 0; i < 360; i++) await cheapRead(i, i % 4 + 1);
@@ -450,10 +342,10 @@ async function aggregationBudget(path: string): Promise<void> {
     const start = Date.parse(CLOCK);
     const reporter = await register(s);
     const cached = await reviews(s);
-    assert.equal(cached.summary.evidence, 'none');
+    assert.equal(cached.summary.reviews, 0);
     await s.aggregationCost(10_500);
     await reviews(s, summaryUrl + '&window_days=30');
-    assert.equal((await reviews(s, privateUrl, reporter.token)).summary.own_reviews, 0);
+    assert.equal((await reviews(s, privateUrl, reporter.token)).summary.reviews, 0);
 
     const uncached = summaryUrl + '&window_days=90';
     const headers = { 'x-forwarded-for': '2001:db8::2' };
@@ -474,72 +366,14 @@ async function aggregationBudget(path: string): Promise<void> {
 
     await s.clock(start + 119_000);
     await s.aggregationCost(20_005);
-    await reviews(s, summaryUrl + '&effort=high');
+    await reviews(s, summaryUrl + '&relationship=reviewed_its_work');
     // 19,005 ms were spent in the new minute. This read takes it to exactly 20,000.
     await s.aggregationCost(995);
-    await reviews(s, summaryUrl + '&effort=low');
-    const limited = await s.http('GET', summaryUrl + '&effort=max');
+    await reviews(s, summaryUrl + '&relationship=read_its_transcript');
+    const limited = await s.http('GET', summaryUrl + '&relationship=worked_alongside_it');
     assert.equal(error(limited, 429, 'rate_limited').retry_after_s, 40);
     note('budget-time', 'A query crossing the minute boundary charged 19,005 ms to the new minute; 995 ms more exhausted it');
   }, { env: { WOM_TRUSTED_PROXY_HOPS: '1' } });
-}
-
-async function breakdownOrdering(db: string): Promise<void> {
-  await withService('E6', db, async (s) => {
-    const a = await register(s, invite(db, 'ga'));
-    const harnesses = ['direct-api', 'h-one', 'h-two', 'other'];
-    const efforts = ['high', 'low', 'medium'] as const;
-    const order = harnesses.flatMap((harness) => efforts.map((effort) => ({ harness, effort })));
-    for (const { harness, effort } of [...order].reverse()) {
-      await submit(s, a.token, { ...full, harness_id: harness, effort });
-    }
-    const output = await reviews(s);
-    assert.equal(output.min_groups, 1);
-    assert.equal(output.truncated, true);
-    assert.equal(output.summary.evidence, 'low');
-    assert.deepEqual(output.breakdown.map(({ harness, effort }) => ({ harness, effort })), order.slice(0, 10));
-    note('E6', '12 evidence cells sorted independently of write order and cut to ten');
-  }, { env: { ...cacheOff, WOM_MIN_GROUPS: '1' } });
-}
-
-async function breakdownCutoff(path: string): Promise<void> {
-  openStore(path).close();
-  const seed = new DatabaseSync(path);
-  try {
-    seed.prepare(`WITH RECURSIVE rows(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM rows WHERE i < 5561)
-      INSERT INTO reporters (id, token_hash, identity, group_slug, created_on)
-      SELECT printf('rep_%032x', i), printf('%064x', i), 'invite',
-        CASE WHEN i <= 5555 OR i = 5561 THEN 'same-team' ELSE 'fixture-' || i END, ? FROM rows`).run(DAY);
-    const seedReviews = (selection: string) => seed.exec(`
-      INSERT INTO reviews (id, reporter_id, body_hash, model_id, harness_id, effort, task_type, task_size,
-        finished, checks, first_pass, review_rounds, retries, redone_by_other, merge_state, failure_modes,
-        infra_only, created_on, updated_on)
-      SELECT printf('rev_%032x', rowid * 10 + e), id, token_hash, 'alpha/one-1', harness, effort, 'fix_bug', 's',
-        'full', 1, 1, 0, 0, 0, 'merged', 0, 0, created_on, created_on
-      FROM (${selection})`);
-    seedReviews(`SELECT p.rowid, p.*, 'direct-api' AS harness, v.e, v.effort
-      FROM reporters p CROSS JOIN (
-        SELECT 0 AS e, 'default' AS effort UNION ALL SELECT 1, 'none' UNION ALL SELECT 2, 'minimal'
-        UNION ALL SELECT 3, 'low' UNION ALL SELECT 4, 'medium' UNION ALL SELECT 5, 'high'
-        UNION ALL SELECT 6, 'xhigh' UNION ALL SELECT 7, 'max' UNION ALL SELECT 8, 'ultra'
-      ) AS v WHERE p.rowid <= 5555
-      UNION ALL SELECT p.rowid, p.*, 'h-one', 0, 'high' FROM reporters p WHERE p.rowid BETWEEN 5556 AND 5560`);
-    await withService('E6', path, async (s) => {
-      const before = await reviews(s);
-      assert.equal(before.truncated, false);
-      assert.equal(before.breakdown[0]?.harness, 'h-one');
-      assert.equal(before.breakdown[0]?.stats?.finished_full_rate, 1);
-      seedReviews(`SELECT p.rowid, p.*, 'direct-api' AS harness, 0 AS e, 'default' AS effort
-        FROM reporters p WHERE p.rowid = 5561`);
-      const after = await reviews(s);
-      assert.equal(after.truncated, false);
-      assert.deepEqual(after.breakdown[0], before.breakdown[0]);
-      assert.deepEqual(after.summary, before.summary);
-    }, { env: cacheOff });
-  } finally {
-    seed.close();
-  }
-  note('E6', 'A qualifying cell survived 50,001 reporter rows and 9 cells from one group');
 }
 
 async function httpEdges(db: string, proxyDb: string): Promise<void> {
@@ -572,9 +406,9 @@ async function httpEdges(db: string, proxyDb: string): Promise<void> {
     error(await s.http('GET', '/v1/lookup?q=one-1&smoke-marker7=1'), 400, 'invalid_request');
     error(await s.http('GET', '/v1/lookup?q=one-1&%71=one-2'), 400, 'invalid_request');
     error(await s.http('GET', '/v1/lookup?q=one-1&limit=1e0'), 400, 'invalid_request');
-    error(await s.http('GET', '/v1/status', { headers: { 'wom-contract': '2' } }), 400, 'unsupported_contract');
+    error(await s.http('GET', '/v1/status', { headers: { 'wom-contract': '1' } }), 400, 'unsupported_contract');
     error(await s.http('POST', reviewUrl, { raw: 'x'.repeat(17 * 1024), chunked: true }), 413, 'too_large');
-    error(await s.http('POST', reviewUrl, { raw: 'x'.repeat(17 * 1024), headers: { 'content-type': 'text/plain', 'wom-contract': '2' } }), 413, 'too_large');
+    error(await s.http('POST', reviewUrl, { raw: 'x'.repeat(17 * 1024), headers: { 'content-type': 'text/plain', 'wom-contract': '1' } }), 413, 'too_large');
     error(await s.http('POST', '/mcp', { raw: 'x'.repeat(65_537) }), 413, 'too_large');
     error(await s.http('POST', reviewUrl, { raw: 'smoke-marker7', headers: { 'content-type': 'text/plain' } }), 415, 'unsupported_media_type');
     error(await s.http('POST', reviewUrl, { raw: 'smoke-marker7' }), 401, 'auth_required');
@@ -624,7 +458,7 @@ async function httpEdges(db: string, proxyDb: string): Promise<void> {
     const proxy = { 'x-forwarded-for': '192.0.2.9, 198.51.100.7' };
     error(await s.http('POST', '/mcp', { raw: 'x'.repeat(65_537), headers: { ...proxy, 'content-type': 'text/plain' } }),
       415, 'unsupported_media_type');
-    error(await s.http('GET', '/v1/lookup?q=one-1', { headers: { ...proxy, 'wom-contract': '2' } }), 400, 'unsupported_contract');
+    error(await s.http('GET', '/v1/lookup?q=one-1', { headers: { ...proxy, 'wom-contract': '1' } }), 400, 'unsupported_contract');
     error(await s.http('POST', '/mcp', { raw: 'x'.repeat(65_537), headers: { ...proxy, 'content-type': 'text/plain' } }),
       429, 'rate_limited');
     assert.deepEqual(error(await read('/v1/lookup?q=one-1', '::ffff:192.0.2.9, 198.51.100.7'), 429, 'rate_limited'),
@@ -654,7 +488,7 @@ async function responseWriteFailure(db: string): Promise<void> {
   try {
     const response = await fetch(`http://127.0.0.1:${listener.port}/healthz`);
     assert.equal(response.status, 500);
-    assert.equal(response.headers.get('wom-contract'), '1');
+    assert.equal(response.headers.get('wom-contract'), '2');
     assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
     assert.equal(await response.text(), '{"error":"internal"}');
     note('E9', 'Response stream failure returned the fixed 500 ErrorBody');
@@ -692,13 +526,10 @@ try {
   await identity(db('identity'));
   await registrationModes(db('modes'));
   await replacement(db('replace'));
-  await weighting(db('weights'), db('cache'));
-  await exactHalf(db('rounding'));
+  await weighting(db('weights'));
   await retentionAndClocks(db('retention'), db('retained-backup'));
   await cheapAggregations(db('budget-cheap'));
   await aggregationBudget(db('budget-time'));
-  await breakdownOrdering(db('breakdown'));
-  await breakdownCutoff(db('cutoff'));
   await httpEdges(db('edges'), db('proxy'));
   authOverflow();
   await responseWriteFailure(db('unopened'));

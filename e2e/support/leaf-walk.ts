@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import {
   BenchmarksOutput, CatalogVersion, CliConfigView, CliDone, CliRegistered, CliStatus, CliTokenRotated, DEFINITIONS, ENUMS, ErrorBody, EXIT_CODE, Health, InviteCode, InviteCreated, InviteList, IsoDate,
   JSONRPC_GATE_MESSAGES, JSONRPC_UNSUPPORTED_PROTOCOL_VERSION, LookupOutput, Month, OPERATION_SCHEMAS, PartialDate, ReporterDeleted,
-  ReporterId, ReporterList, ReporterView, Registered, ReviewId, ReviewsOutput, Revision, SERVICE_NAME, SERVER_INSTRUCTIONS,
-  ServiceUrl, Snapshot, StatusOutput, SubmitOutput, TOOLS, TokenRotated, URLS, Version, VOCAB, VocabOutput, REVIEWS_RESPONSE_MAX_BYTES,
+  ReporterId, ReporterList, ReporterView, Registered, ReviewDeleted, ReviewId, ReviewReasoning, ReviewsOutput, Revision, SERVICE_NAME, SERVER_INSTRUCTIONS,
+  ServiceUrl, Snapshot, StatusOutput, SubmitOutput, TOOLS, TokenRotated, URLS, Version, VOCAB, VocabOutput, REVIEWS_RESPONSE_MAX_BYTES, REVIEW_NOTICE,
 } from '@wom/contract';
 import { CANNED_REGISTERED, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import type { ZodType } from '@wom/contract';
@@ -18,7 +18,7 @@ import { assertToolList, object, parseMcpWire, toolOutput } from './mcp.ts';
 import { ROOT } from './transcript.ts';
 import type { Headers, SavedStep, Transcript } from './transcript.ts';
 
-const baseStrings = new Set<string>([...Object.values(ENUMS).flat(), ...Object.values(DEFINITIONS), ...URLS, SERVICE_NAME]);
+const baseStrings = new Set<string>([...Object.values(ENUMS).flat(), ...Object.values(DEFINITIONS), ...URLS, SERVICE_NAME, REVIEW_NOTICE]);
 const grammars = [IsoDate, Month, PartialDate, Version, Revision, CatalogVersion];
 const legacyVersions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05', '2024-10-07'];
 const modernVersions = JSONRPC_UNSUPPORTED_PROTOCOL_VERSION.data.supported;
@@ -72,7 +72,11 @@ function data<T>(schema: Schema<T>, raw: unknown, ids: Registry, ownerOnly: read
 
   function visit(value: unknown, path: string): void {
     if (typeof value === 'string') {
-      if (ownerOnly.includes(path)) {
+      if (Object.is(schema, ReviewsOutput) && /^reviews\.\d+\.reasoning$/.test(path)) {
+        assert(ReviewReasoning.safeParse(value).success, 'Invalid S10 reasoning');
+      } else if (Object.is(schema, ReviewsOutput) && /^reviews\.\d+\.review_id$/.test(path)) {
+        assert(ReviewId.safeParse(value).success, 'Invalid public review id');
+      } else if (ownerOnly.includes(path)) {
         const rule = path === 'reporter_id' ? ReporterId : ReviewId;
         assert(rule.safeParse(value).success, 'Invalid server-minted id in owner response');
       } else {
@@ -102,7 +106,7 @@ function checkHeaders(headers: Headers): void {
       case 'content-security-policy': allowed = value === landingPolicy; break;
       case 'referrer-policy': allowed = value === LANDING_REFERRER_POLICY; break;
       case 'x-content-type-options': allowed = value === 'nosniff'; break;
-      case 'wom-contract': allowed = value === '1'; break;
+      case 'wom-contract': allowed = value === '2'; break;
       case 'cache-control': allowed = ['no-store', 'public, max-age=60', 'public, max-age=3600', 'no-cache, no-transform'].includes(value); break;
       case 'etag': allowed = /^"[0-9a-f]{64}"$/.test(value); break;
       case 'retry-after': case 'content-length': allowed = /^\d+$/.test(value); break;
@@ -264,6 +268,12 @@ function rest(step: Extract<SavedStep, { surface: 'http' | 'mcp_http' }>, ids: R
   const raw = JSON.parse(response.body) as unknown;
   if (response.status >= 400) return void data(ErrorBody, raw, ids);
   const auth = () => assert.equal(request.headers.authorization, `Bearer ${maskedToken}`, 'Expected an authenticated owner response');
+  if (path !== undefined && /^\/v1\/reviews\/rev_[0-9a-f]{32}$/.test(path)) {
+    assert.equal(request.method, 'DELETE');
+    auth();
+    data(ReviewDeleted, raw, ids);
+    return;
+  }
   switch (path) {
     case '/healthz': data(Health, raw, ids); break;
     case '/v1/status': data(StatusOutput, raw, ids); break;
@@ -324,7 +334,7 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
         case 'reporter revoke':
         case 'reporter set-group': data(CliDone, raw, ids); break;
         default:
-          assert.equal(args[0], 'backup');
+          assert(['backup', 'hide-review', 'unhide-review'].includes(args[0] ?? ''));
           data(CliDone, raw, ids);
       }
       break;
@@ -339,6 +349,7 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
     case 'submit': data(SubmitOutput, raw, ids, ['review_id']); break;
     case 'whoami': data(ReporterView, raw, ids, ['reporter_id']); break;
     case 'reporter': data(ReporterDeleted, raw, ids); break;
+    case 'delete-review': data(ReviewDeleted, raw, ids); break;
     case 'vocab': vocab(raw); break;
     case 'register': data(CliRegistered, raw, ids, ['reporter_id']); break;
     case 'token': data(CliTokenRotated, raw, ids, ['reporter_id']); break;
@@ -357,7 +368,7 @@ function cli(step: Extract<SavedStep, { surface: 'cli' | 'admin' }>, ids: Regist
 }
 
 const routes = ['/', '/healthz', '/v1/status', '/v1/vocab', '/v1/snapshot', '/v1/lookup', '/v1/benchmarks', '/v1/reviews',
-  '/v1/reporters', '/v1/reporters/me', '/v1/reporters/me/token', '/mcp', 'unmatched'];
+  '/v1/reviews/:review_id', '/v1/reporters', '/v1/reporters/me', '/v1/reporters/me/token', '/mcp', 'unmatched'];
 
 function serviceLog(text: string): void {
   for (const line of text.split('\n').filter(Boolean)) {

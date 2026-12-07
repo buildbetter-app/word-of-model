@@ -1,21 +1,22 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ErrorBody, Health, IdempotencyKey, JSONRPC_GATE_MESSAGES, JSONRPC_UNSUPPORTED_PROTOCOL_VERSION, LookupOutput, MCP_BODY_MAX_BYTES,
-  REVIEW_FIELDS, ReviewsOutput, SubmitOutput, TOOL_NAMES,
+  BEHAVIORS, REVIEW_NOTICE, ReviewsOutput, SubmitOutput, TOOL_NAMES,
 } from '@wom/contract';
 import type { Registered } from '@wom/contract';
-import { CANNED_REGISTERED, CANNED_REPORTER_VIEW, CANNED_SUBMIT, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
-import { assertCanaries, noMarker } from '../support/canary.ts';
+import { CANNED_REGISTERED, CANNED_REPORTER_VIEW, CANNED_SUBMIT, CANNED_REVIEWS, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
+import { assertCanaries, noMarker, REASONING_CANARY } from '../support/canary.ts';
 import {
-  cliError, cliOK, configured, credentials, credentialsPath, FULL, FULL_FLAGS, HARNESS, httpError, httpValue, MODEL, registerHttp,
+  cliError, cliOK, configured, credentials, credentialsPath, REVIEW, SUBMIT_STDIN, HARNESS, httpError, httpValue, MODEL, postReview, readReviews, registerCli, registerHttp,
 } from '../support/data.ts';
 import { bearer, http } from '../support/http.ts';
 import { object, parseMcpWire, rawStdio, REQUEST_OPTIONS, stdio, toolOutput } from '../support/mcp.ts';
 import { cli, service } from '../support/process.ts';
-import type { Sandbox, ServiceProcess } from '../support/process.ts';
-import { CANARY, cannedReply, FOREIGN_MODEL, HOSTILE_CASES, hostileReply, recordingStub, SAFE_CANARY } from '../support/stubs.ts';
+import type { Persona, Sandbox, ServiceProcess } from '../support/process.ts';
+import { CANARY, cannedReply, FOREIGN_MODEL, GET_ONLY_CASES, HOSTILE_CASES, hostileReply, recordingStub, SAFE_CANARY } from '../support/stubs.ts';
 import type { HostileCase } from '../support/stubs.ts';
 import type { Headers, Reply } from '../support/transcript.ts';
 
@@ -27,7 +28,24 @@ const OLD = '2025-05-01';
 const ACCEPT = { accept: 'application/json, text/event-stream' };
 const initParams = { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: 'wom-e2e', version: '1.0.0' } };
 const rpc = (id: string | number, method: string, params?: unknown) => ({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) });
-const badValue = (field: string, marker: string) => field === 'checks' || field === 'failure_modes' ? [marker] : marker;
+const fields = ['review_id', ...Object.keys(REVIEW)];
+function badValue(field: string, marker: string) {
+  if (field === 'traits') return [marker];
+  if (field === 'reasoning') return marker + ' <';
+  return marker;
+}
+
+function reviewCanaries(marker: string): unknown[] {
+  const nested = (['subject', 'reviewer'] as const).flatMap(participant =>
+    ['model_id', 'harness_id', 'effort', marker].map(field =>
+      ({ ...REVIEW, [participant]: { ...REVIEW[participant], [field]: marker } })));
+  return [
+    { ...REVIEW, [marker]: true },
+    ...fields.map(field => ({ ...REVIEW, [field]: badValue(field, marker) })),
+    ...nested,
+    ...[...BEHAVIORS, marker].map(field => ({ ...REVIEW, behaviors: { [field]: marker } })),
+  ];
+}
 const malformedArguments = [CANARY, 42, [SAFE_CANARY], null];
 const malformedArgumentBody = { error: 'invalid_request', fields: ['body'] };
 
@@ -40,10 +58,9 @@ async function restCanaries(box: Sandbox, server: ServiceProcess, token: string)
   const write = (json: unknown, headers: Headers = bearer(token)) =>
     http(box, server.origin, '/v1/reviews', { method: 'POST', headers, json });
   for (const marker of [CANARY, SAFE_CANARY]) {
-    httpError(await write({ ...FULL, [marker]: true }), 'invalid_request');
-    for (const field of REVIEW_FIELDS) {
-      httpError(await write({ ...FULL, [field]: badValue(field, marker) }),
-        field === 'harness_id' && marker === SAFE_CANARY ? 'unknown_harness' : 'invalid_request');
+    for (const input of reviewCanaries(marker)) {
+      const reply = await write(input);
+      httpError(reply, reply.status === 404 ? 'unknown_harness' : 'invalid_request');
     }
     httpError(await http(box, server.origin, '/v1/reviews', {
       method: 'POST', headers: { ...bearer(token), 'content-type': 'application/json' }, raw: `${marker}{`,
@@ -54,18 +71,21 @@ async function restCanaries(box: Sandbox, server: ServiceProcess, token: string)
     for (const [path, key] of [
       ['/v1/lookup?q=one-1', 'kind'], ['/v1/lookup?q=one-1', 'limit'],
       ['/v1/benchmarks?limit=1', 'model'], ['/v1/benchmarks?limit=1', 'harness'], ['/v1/benchmarks?limit=1', 'benchmark'],
-      ['/v1/reviews?model=alpha%2Fone-1', 'effort'], ['/v1/reviews?model=alpha%2Fone-1', 'task_type'],
+      ['/v1/reviews?model=alpha%2Fone-1', 'reviewer_model'], ['/v1/reviews?model=alpha%2Fone-1', 'reviewer_harness'], ['/v1/reviews?model=alpha%2Fone-1', 'task_type'],
+      ['/v1/reviews?model=alpha%2Fone-1', 'relationship'], ['/v1/reviews?model=alpha%2Fone-1', 'reporters'],
+      ['/v1/reviews?model=alpha%2Fone-1', 'limit'], ['/v1/reviews?model=alpha%2Fone-1', 'offset'],
       ['/v1/reviews?model=alpha%2Fone-1', 'window_days'], ['/v1/reviews?model=alpha%2Fone-1', 'mine'],
     ] as const) {
-      const expected = marker === SAFE_CANARY && key === 'harness' ? 'unknown_harness'
+      const expected = marker === SAFE_CANARY && (key === 'harness' || key === 'reviewer_harness') ? 'unknown_harness'
         : marker === SAFE_CANARY && key === 'benchmark' ? 'unknown_benchmark' : 'invalid_request';
       httpError(await http(box, server.origin, `${path}&${key}=${escaped}`), expected);
     }
     httpError(await http(box, server.origin, `/v1/${escaped}`), 'not_found');
+    httpError(await http(box, server.origin, `/v1/reviews/${escaped}`, { method: 'DELETE', headers: bearer(token) }), 'unknown_review');
     httpError(await http(box, server.origin, '/v1/lookup?q=one-1', { headers: { origin: marker } }), 'origin_not_allowed');
     httpError(await http(box, server.origin, '/v1/reporters/me', { headers: bearer(marker) }), 'invalid_token');
     httpError(await http(box, server.origin, '/v1/reporters', { method: 'POST', json: { invite_code: marker } }), 'invalid_request');
-    httpError(await write(FULL, { ...bearer(token), 'idempotency-key': marker }), 'invalid_request');
+    httpError(await write(REVIEW, { ...bearer(token), 'idempotency-key': marker }), 'invalid_request');
     httpValue(await http(box, server.origin, '/healthz', { headers: { 'x-forwarded-for': marker, 'user-agent': marker } }), 200, Health);
   }
   httpError(await http(box, server.origin, '/v1/reporters/me', {
@@ -75,10 +95,10 @@ async function restCanaries(box: Sandbox, server: ServiceProcess, token: string)
     method: 'POST', json: { invite_code: `inv_${CANARY.split(' ')[0]}-ignore-x` },
   }), 'invalid_invite');
   httpError(await http(box, server.origin, '/v1/lookup?q=one-1', { headers: { host: `${SAFE_CANARY}.example` } }), 'host_not_allowed');
-  httpError(await write({ ...FULL, model_id: FOREIGN_MODEL }), 'unknown_model');
+  httpError(await write({ ...REVIEW, subject: { ...REVIEW.subject, model_id: FOREIGN_MODEL } }), 'unknown_model');
   // Accepted key: it must be hashed, never saved or logged as text.
-  httpValue(await write(FULL, { ...bearer(token), 'idempotency-key': SAFE_CANARY.repeat(2) }), 201, SubmitOutput);
-  httpValue(await write(FULL, { ...bearer(token), 'idempotency-key': SAFE_CANARY.repeat(2) }), 200, SubmitOutput);
+  httpValue(await write(REVIEW, { ...bearer(token), 'idempotency-key': SAFE_CANARY.repeat(2) }), 201, SubmitOutput);
+  httpValue(await write(REVIEW, { ...bearer(token), 'idempotency-key': SAFE_CANARY.repeat(2) }), 200, SubmitOutput);
 }
 
 async function protocolCanaries(box: Sandbox, server: ServiceProcess): Promise<void> {
@@ -110,19 +130,19 @@ async function protocolCanaries(box: Sandbox, server: ServiceProcess): Promise<v
     const notice = await post({ jsonrpc: '2.0', method: marker });
     assert.equal(notice.status, 202);
     assert.equal(notice.body, '');
-    expectRpc(await post(rpc(3, 'tools/call', { name: marker, arguments: FULL })), 200, 3, -32602, JSONRPC_GATE_MESSAGES.unknown_tool);
+    expectRpc(await post(rpc(3, 'tools/call', { name: marker, arguments: REVIEW })), 200, 3, -32602, JSONRPC_GATE_MESSAGES.unknown_tool);
     g3(await post(rpc(4, 'tools/list'), { 'mcp-protocol-version': marker }));
     g3(await post(rpc(5, 'tools/list', { _meta: { [PROTOCOL]: marker } })));
     g3(await post(rpc(6, 'initialize', { ...initParams, protocolVersion: marker })));
     const badArgs = [
-      { ...FULL, [marker]: true }, Object.fromEntries(REVIEW_FIELDS.map((field) => [field, badValue(field, marker)])),
+      { ...REVIEW, [marker]: true }, Object.fromEntries(fields.map((field) => [field, badValue(field, marker)])),
     ];
     for (const args of badArgs) {
       const reply = await post(rpc(7, 'tools/call', { name: TOOL_NAMES[3], arguments: args }));
       assert.equal(reply.status, 200);
       toolOutput(parseMcpWire(reply).result, ErrorBody, 'invalid_request');
     }
-    const invalid = await post(rpc(8, 'tools/call', { name: TOOL_NAMES[3], arguments: FULL }), bearer(marker));
+    const invalid = await post(rpc(8, 'tools/call', { name: TOOL_NAMES[3], arguments: REVIEW }), bearer(marker));
     assert.equal(invalid.status, 200);
     toolOutput(parseMcpWire(invalid).result, ErrorBody, 'invalid_token');
   }
@@ -170,14 +190,13 @@ async function localCanaries(box: Sandbox, server: ServiceProcess, reporter: Reg
     cliError(await cli(box, ['lookup', 'one-1', '--limit', marker]), 'invalid_request');
     cliError(await cli(box, ['register', '--invite', marker], { persona: configured(box, server.origin.origin) }), 'invalid_request');
     cliError(await cli(box, ['reviews', '--model', MODEL, '--window-days', marker], { persona }), 'invalid_request');
-    for (const flag of ['--effort', '--task-type', '--task-size', '--finished', '--checks', '--first-pass', '--merge-state', '--model', '--harness']) {
-      const flags: string[] = [...FULL_FLAGS];
-      flags[flags.indexOf(flag) + 1] = marker;
-      cliError(await cli(box, ['submit', ...flags], { persona }),
-        flag === '--harness' && marker === SAFE_CANARY ? 'unknown_harness' : 'invalid_request');
+    for (const flag of ['--task-type', '--relationship', '--reporters', '--reviewer-model', '--offset', '--limit', '--model']) {
+      cliError(await cli(box, ['reviews', '--harness', HARNESS, flag, marker], { persona }), 'invalid_request');
     }
-    for (const flag of ['--review-rounds', '--retries', '--failure-modes', '--review-id']) {
-      cliError(await cli(box, ['submit', ...FULL_FLAGS, flag, marker], { persona }), 'invalid_request');
+    cliError(await cli(box, ['submit', '--file', marker], { persona }), 'invalid_request');
+    for (const input of reviewCanaries(marker)) {
+      const reply = await cli(box, [...SUBMIT_STDIN], { persona, stdin: JSON.stringify(input) });
+      cliError(reply, reply.exit_code === 6 ? 'unknown_harness' : 'invalid_request');
     }
     cliError(await cli(box, ['submit', '--file', '-'], { persona, stdin: `${marker}{` }), 'invalid_request');
     const config = await cli(box, ['config', 'show'], { persona: configured(box, marker) });
@@ -197,7 +216,7 @@ async function localCanaries(box: Sandbox, server: ServiceProcess, reporter: Reg
     assert.deepEqual(reply.error, { code: -32602, message: JSONRPC_GATE_MESSAGES.unknown_tool });
     assert.deepEqual((await local.exchange(rpc(22, marker))).error,
       { code: -32601, message: JSONRPC_GATE_MESSAGES.method_not_found });
-    for (const args of [{ ...FULL, [marker]: true }, Object.fromEntries(REVIEW_FIELDS.map((field) => [field, badValue(field, marker)]))]) {
+    for (const args of [{ ...REVIEW, [marker]: true }, Object.fromEntries(fields.map((field) => [field, badValue(field, marker)]))]) {
       const result = await local.exchange(rpc(23, 'tools/call', { name: TOOL_NAMES[3], arguments: args }));
       toolOutput(result.result, ErrorBody, 'invalid_request');
     }
@@ -230,12 +249,77 @@ async function localCanaries(box: Sandbox, server: ServiceProcess, reporter: Reg
   await modern.close();
 }
 
+async function reasoningCases(box: Sandbox, server: ServiceProcess, registered: Registered, persona: Persona): Promise<string> {
+  const submit = (reasoning: unknown) => http(box, server.origin, '/v1/reviews', {
+    method: 'POST', headers: bearer(registered.token), json: { ...REVIEW, reasoning },
+  });
+  const fixed = { error: 'invalid_request', fields: ['reasoning'] };
+  const filler = 'The model described its checks and answered the remaining questions.';
+  const invalid = [
+    undefined, null, 42, 'x'.repeat(39), (filler + ' ').repeat(20),
+    ...['<', '>', '{', '}', '[', ']', '\\', '|', '~', '^', '$', '@', '*', '_', '#', '`',
+      'café', '\u0000', '\u200b', 'https://example.invalid', 'WWW.example.invalid', 'one/two/three',
+      'a'.repeat(41), 'a'.repeat(19) + '1', 'cDEf01234gHijk+/-345=', 'letters' + '1'.repeat(14),
+    ].map(suffix => `${filler} ${suffix}`),
+  ];
+  for (const reasoning of invalid) assert.deepEqual(httpError(await submit(reasoning), 'invalid_request'), fixed);
+  assert.deepEqual(cliError(await cli(box, [...SUBMIT_STDIN], {
+    persona, stdin: JSON.stringify({ ...REVIEW, reasoning: filler + ' <tag>' }),
+  }), 'invalid_request'), fixed);
+  const mcp = await stdio(box, { persona });
+  assert.deepEqual(toolOutput(await mcp.callTool({
+    name: TOOL_NAMES[3]!, arguments: { ...REVIEW, reasoning: filler + ' <tag>' },
+  }, REQUEST_OPTIONS), ErrorBody, 'invalid_request'), fixed);
+
+  const normalized = 'The model said "checked" - it didn\'t skip the final review...';
+  await postReview(box, server, registered.token, { ...REVIEW, reasoning: ' Ｔhe\u00a0model said “checked”\n— it didn’t\t skip the final review… ' });
+  const stored = await postReview(box, server, registered.token, { ...REVIEW, reasoning: REASONING_CANARY });
+  const path = `/v1/reviews?model=${encodeURIComponent(MODEL)}`;
+  const response = await readReviews(box, server, path);
+  assert.deepEqual(response.reviews.map(row => row.reasoning), [REASONING_CANARY, normalized]);
+  assert.equal(response.notice, REVIEW_NOTICE);
+  const local = cliOK(await cli(box, ['reviews', '--model', MODEL], { persona }), ReviewsOutput);
+  const tool = toolOutput(await mcp.callTool({ name: TOOL_NAMES[2]!, arguments: { model: MODEL } }, REQUEST_OPTIONS), ReviewsOutput);
+  const wire = await http(box, server.origin, '/mcp', {
+    method: 'POST', headers: ACCEPT, json: rpc(29, 'tools/call', { name: TOOL_NAMES[2], arguments: { model: MODEL } }),
+  });
+  assert.equal(wire.status, 200);
+  const remote = toolOutput(parseMcpWire(wire).result, ReviewsOutput);
+  assert.deepEqual([local, tool, remote], [
+    { ...response, client_catalog_version: FIXTURE_SNAPSHOT.catalog_version },
+    { ...response, client_catalog_version: FIXTURE_SNAPSHOT.catalog_version },
+    response,
+  ]);
+  await mcp.close();
+  return stored.review_id;
+}
+
 export async function e10(box: Sandbox): Promise<void> {
   const server = await service(box);
   const reporter = await registerHttp(box, server);
   await restCanaries(box, server, reporter.token);
   await protocolCanaries(box, server);
   await localCanaries(box, server, reporter);
+  const reasoningServer = await service(box, { db: join(box.path, 'reasoning.sqlite') });
+  const { registered, persona } = await registerCli(box, reasoningServer);
+  const reviewId = await reasoningCases(box, reasoningServer, registered, persona);
+  const checked = new DatabaseSync(reasoningServer.db, { readOnly: true });
+  try {
+    const rows = checked.prepare('SELECT * FROM reviews').all();
+    assert.equal(rows.length, 2);
+    const row = rows.find(item => item.id === reviewId);
+    assert(row);
+    assert.equal(row.reasoning, REASONING_CANARY);
+    for (const item of rows) {
+      const { reasoning, ...structured } = item;
+      assert(typeof reasoning === 'string');
+      if (item.id !== reviewId) noMarker(reasoning, 'another reasoning row');
+      noMarker(JSON.stringify(structured), 'structured review columns');
+    }
+    for (const table of ['reporters', 'invites', 'daily_counters', 'meta', 'sqlite_schema']) {
+      noMarker(JSON.stringify(checked.prepare(`SELECT * FROM ${table}`).all()), 'other SQLite tables');
+    }
+  } finally { checked.close(); }
   const dir = join(box.transcript.dir, 'db', 'canary');
   mkdirSync(dir);
   const db = join(dir, 'wom.sqlite');
@@ -243,8 +327,13 @@ export async function e10(box: Sandbox): Promise<void> {
   // Capture before closing the live service: a graceful SQLite close can remove the WAL.
   copyFileSync(server.db, db);
   copyFileSync(`${server.db}-wal`, wal);
+  const reasoningDb = join(dir, 'reasoning.sqlite');
+  const reasoningWal = `${reasoningDb}-wal`;
+  copyFileSync(reasoningServer.db, reasoningDb);
+  copyFileSync(`${reasoningServer.db}-wal`, reasoningWal);
   await server.stop();
-  assertCanaries(box.transcript, 'E10', [db, wal]);
+  await reasoningServer.stop();
+  assertCanaries(box.transcript, 'E10', [db, wal], [reasoningDb, reasoningWal]);
 }
 
 export async function e11(box: Sandbox): Promise<void> {
@@ -267,22 +356,21 @@ export async function e11(box: Sandbox): Promise<void> {
       assert(!Object.hasOwn(read.headers, 'authorization'), 'Public reviews never send a token');
     }
     assert.equal(stub.requests.length - before, 2, `Both clients issued the GET for ${variant}`);
-    if (variant === 'e') {
+    if (variant === 'm') {
       const result = cliOK(cliRead, ReviewsOutput);
       assert.deepEqual(result, toolOutput(toolRead, ReviewsOutput));
-      assert.deepEqual(result.breakdown, []);
-      assert.equal(result.truncated, true);
+      assert.deepEqual(result.reviews, CANNED_REVIEWS.reviews);
+      assert.equal(result.notice, REVIEW_NOTICE);
       assert.equal(result.client_catalog_version, FIXTURE_SNAPSHOT.catalog_version);
     } else {
       cliError(cliRead, expected);
       toolOutput(toolRead, ErrorBody, expected);
     }
-    // d/e are GET-specific membership tests: SubmitOutput has no summary or breakdown.
-    if (variant === 'd' || variant === 'e') continue;
+    if (GET_ONLY_CASES.includes(variant)) continue;
     const writes = stub.requests.length;
-    cliError(await cli(box, ['submit', ...FULL_FLAGS], { persona }), expected);
+    cliError(await cli(box, [...SUBMIT_STDIN], { persona, stdin: JSON.stringify(REVIEW) }), expected);
     const afterCli = stub.requests.length;
-    toolOutput(await mcp.callTool({ name: TOOL_NAMES[3]!, arguments: FULL }, REQUEST_OPTIONS), ErrorBody, expected);
+    toolOutput(await mcp.callTool({ name: TOOL_NAMES[3]!, arguments: REVIEW }, REQUEST_OPTIONS), ErrorBody, expected);
     const callKeys = [stub.requests.slice(writes, afterCli), stub.requests.slice(afterCli)].map((attempts) => {
       assert(attempts.length >= 1 && attempts.length <= 3, 'A submit call gets at most two retries');
       const keys = new Set(attempts.map((write) => {
@@ -305,19 +393,19 @@ export async function e11(box: Sandbox): Promise<void> {
       case '/v1/reviews': return { status: 201, json: { ...CANNED_SUBMIT, review_id: nonHexReview } };
       case '/v1/reporters/me': return { status: 200, json: largeCount
         ? { ...CANNED_REPORTER_VIEW, reviews: 1e300 } : { ...CANNED_REPORTER_VIEW, reporter_id: nonHexReporter } };
-      case '/v1/reporters/me/token': return { status: 200, json: { contract: 1, reporter_id, token: nonHexToken } };
+      case '/v1/reporters/me/token': return { status: 200, json: { contract: 2, reporter_id, token: nonHexToken } };
       case '/v1/reporters': return { status: 201, json: { ...CANNED_REGISTERED, token: nonHexToken } };
       default: assert.fail('Unexpected credential test route');
     }
   });
   const invalidPersona = configured(box, invalid.origin.origin);
   writeFileSync(credentialsPath(invalidPersona), JSON.stringify({ [invalid.origin.origin]: { token, reporter_id } }), { mode: 0o600 });
-  for (const args of [['submit', ...FULL_FLAGS], ['whoami'], ['token', 'rotate'], ['register', '--force']]) {
-    cliError(await cli(box, args, { persona: invalidPersona }), 'bad_service_response');
+  for (const args of [[...SUBMIT_STDIN], ['whoami'], ['token', 'rotate'], ['register', '--force']]) {
+    cliError(await cli(box, args, { persona: invalidPersona, stdin: JSON.stringify(REVIEW) }), 'bad_service_response');
   }
   assert.deepEqual(credentials(invalidPersona, invalid.origin), { reporter_id, token });
   largeCount = true;
-  cliError(await cli(box, ['whoami'], { persona: invalidPersona }), 'bad_service_response');
+  cliError(await cli(box, ['whoami'], { persona: invalidPersona, stdin: JSON.stringify(REVIEW) }), 'bad_service_response');
   assert.equal(invalid.requests.length, 5);
   await mcp.close();
   assert.deepEqual(target.requests, [], 'No redirect target received a request');

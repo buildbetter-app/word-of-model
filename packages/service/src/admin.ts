@@ -1,4 +1,4 @@
-import { Count, GroupSlug, Identity, IsoDate, ReporterId, WomError, parseOutput, toWomError } from '@wom/contract';
+import { Count, GroupSlug, Identity, IsoDate, ReporterId, ReviewId, WomError, parseOutput, toWomError } from '@wom/contract';
 import type { InviteCode } from '@wom/contract';
 import { mintInvite, sha256 } from './secrets.ts';
 import type { Store } from './store/index.ts';
@@ -25,6 +25,7 @@ export const admin: {
   }[];
   revokeReporter(store: Store, id: ReporterId): void;
   setGroup(store: Store, id: ReporterId, group: GroupSlug | null): void;
+  setReviewHidden(store: Store, id: ReviewId, hidden: boolean): void;
   backup(store: Store, path: string): Promise<void>;
 } = {
   createInvite(store, group, uses) {
@@ -57,6 +58,10 @@ export const admin: {
     if (!ReporterId.safeParse(id).success) throw new WomError('invalid_request');
     if (group !== null) checkGroup(group);
     if (!checked(() => store.setGroup(id, group))) throw new WomError('not_found');
+  },
+  setReviewHidden(store, id, hidden) {
+    if (!ReviewId.safeParse(id).success) throw new WomError('invalid_request');
+    if (!checked(() => store.setReviewHidden(id, hidden))) throw new WomError('unknown_review');
   },
   async backup(store, path) {
     try { await store.backup(path); } catch { throw new WomError('internal'); }

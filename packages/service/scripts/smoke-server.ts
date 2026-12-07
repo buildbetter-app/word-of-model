@@ -20,10 +20,10 @@ async function run(): Promise<void> {
       snapshot.support = snapshot.support.filter(({ model }) => model !== 'alpha/one-2');
       snapshot.redirects.unshift({ from: 'alpha/one-2', to: 'alpha/one-1' });
     }
-    const queryReviewTotals = store.queryReviewTotals;
-    store.queryReviewTotals = (...args) => {
+    const queryReviews = store.queryReviews;
+    store.queryReviews = (...args) => {
       // Advance only during the SQL call, which makes budget tests independent of runner speed.
-      try { return queryReviewTotals(...args); } finally { elapsed += aggregationMs; }
+      try { return queryReviews(...args); } finally { elapsed += aggregationMs; }
     };
     const service = createService({ store, config, catalog: fixtureCatalog(snapshot), version: '0.1.0', now: () => new Date(clock), monotonic: () => elapsed });
     const listener = await listen({ config, app: createApp({ service, config, mcpFetch: null }) });

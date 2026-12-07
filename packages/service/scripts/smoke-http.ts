@@ -107,7 +107,7 @@ export async function withService<T>(scenario: string, db: string, run: (s: Smok
         });
         assert.equal(response.headers['content-type'], o.html ? LANDING_CONTENT_TYPE : 'application/json; charset=utf-8');
         assert.equal(response.headers['x-content-type-options'], 'nosniff');
-        assert.equal(response.headers['wom-contract'], '1');
+        assert.equal(response.headers['wom-contract'], '2');
         assert.equal(response.headers['access-control-allow-origin'], undefined);
         return response;
       },

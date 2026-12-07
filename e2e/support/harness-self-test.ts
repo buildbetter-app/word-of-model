@@ -10,12 +10,12 @@ import { fileURLToPath } from 'node:url';
 import { Health, LookupOutput, ReviewsOutput, SubmitOutput } from '@wom/contract';
 import { CANNED_REGISTERED, FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import { assertCanaries } from './canary.ts';
-import { cliValue, configured, FULL, HARNESS, httpValue, MODEL } from './data.ts';
+import { cliValue, configured, REVIEW, HARNESS, httpValue, MODEL } from './data.ts';
 import { http } from './http.ts';
 import { walkTranscript } from './leaf-walk.ts';
 import { assertServerInfo, assertToolList, remote, REQUEST_OPTIONS, stdio, toolOutput } from './mcp.ts';
 import { cli, Sandbox, service } from './process.ts';
-import { CANARY, cannedReply, FOREIGN_MODEL, HOSTILE_CASES, hostileReply, recordingStub, SAFE_CANARY } from './stubs.ts';
+import { CANARY, cannedReply, FOREIGN_MODEL, GET_ONLY_CASES, HOSTILE_CASES, hostileReply, recordingStub, SAFE_CANARY } from './stubs.ts';
 import type { HostileCase } from './stubs.ts';
 import { ROOT, Transcript } from './transcript.ts';
 import type { ScenarioResult, Step } from './transcript.ts';
@@ -80,12 +80,12 @@ try {
     current = variant;
     const read = await fetch(url, { redirect: 'manual' });
     const json = await read.json();
-    if (variant === 'd' || variant === 'e') {
+    if (variant === 'd' || variant === 'e' || variant === 'm') {
       assert.equal(read.status, 200);
       const value = ReviewsOutput.parse(json);
-      if (variant === 'd') assert.equal(value.summary.model, 'alpha/one-2');
-      else {
-        assert.equal(value.breakdown[0]?.model, FOREIGN_MODEL);
+      if (variant === 'd') assert.equal(value.reviews[0]?.subject.model_id, 'alpha/one-2');
+      else if (variant === 'e') {
+        assert.equal(value.reviews[0]?.reviewer.model_id, FOREIGN_MODEL);
         foreign = value;
       }
     } else if (variant === 'i') {
@@ -95,23 +95,23 @@ try {
       assert.equal(read.status, 200);
       assert(!ReviewsOutput.safeParse(json).success);
     }
-    if (variant === 'd' || variant === 'e') continue;
+    if (GET_ONLY_CASES.includes(variant)) continue;
     const write = await fetch(new URL('/v1/reviews', upstream.origin), {
-      method: 'POST', body: JSON.stringify(FULL), headers: { 'content-type': 'application/json' }, redirect: 'manual',
+      method: 'POST', body: JSON.stringify(REVIEW), headers: { 'content-type': 'application/json' }, redirect: 'manual',
     });
     assert.equal(write.status, variant === 'i' ? 302 : 201);
     assert(!SubmitOutput.safeParse(await write.json()).success);
   }
-  assert.equal(upstream.requests.length, 16);
+  assert.equal(upstream.requests.length, HOSTILE_CASES.length * 2 - GET_ONLY_CASES.length);
   assert.equal(upstream.requests[1]?.method, 'POST');
-  assert.deepEqual(JSON.parse(upstream.requests[1]!.body), FULL);
+  assert.deepEqual(JSON.parse(upstream.requests[1]!.body), REVIEW);
   assert.deepEqual(target.requests, []);
 
   const rejected = new Transcript(join(box.path, 'rejected'));
   rejected.record({ scenario: 'harness', surface: 'cli', request: { argv: ['reviews', '--model', MODEL] },
     response: { stdout: JSON.stringify(foreign), stderr: '', exit_code: 0, signal: null }, exit_code: 0, ms: 0 });
   assert.throws(() => walkTranscript(rejected), (error: unknown) => error instanceof Error &&
-    error.cause instanceof Error && error.cause.message === 'Unapproved string leaf at breakdown.0.model');
+    error.cause instanceof Error && error.cause.message === 'Unapproved string leaf at reviews.0.reviewer.model_id');
 
   const guarded = new Transcript(join(box.path, 'canary'));
   const rpc = { jsonrpc: '2.0', id: SAFE_CANARY, error: { code: -32601, message: 'method_not_found' } };

@@ -3,6 +3,7 @@ import {
   BenchmarksOutput,
   LookupOutput,
   parseOutput,
+  REVIEW_QUERY_FIELDS,
   ReviewsOutput,
   SubmitOutput,
   toWomError,
@@ -53,34 +54,44 @@ export class ClientBackend implements Backend {
     return operation(async () => {
       this.#service.requireOrigin();
       const catalog = this.#catalog();
-      const model = input.model === undefined ? null : modelId(catalog, input.model);
-      const harness = input.harness === undefined ? null : harnessId(catalog, input.harness);
+      const filters = {
+        ...input,
+        model: input.model === undefined ? undefined : modelId(catalog, input.model),
+        harness: input.harness === undefined ? undefined : harnessId(catalog, input.harness),
+        reviewer_model: input.reviewer_model === undefined ? undefined : modelId(catalog, input.reviewer_model),
+        reviewer_harness: input.reviewer_harness === undefined ? undefined : harnessId(catalog, input.reviewer_harness),
+      };
       const query = new URLSearchParams();
-      if (model !== null) query.set('model', model);
-      if (harness !== null) query.set('harness', harness);
-      if (input.effort !== undefined) query.set('effort', input.effort);
-      if (input.task_type !== undefined) query.set('task_type', input.task_type);
-      if (input.mine !== undefined) query.set('mine', String(input.mine));
-      query.set('window_days', String(input.window_days));
+      for (const key of REVIEW_QUERY_FIELDS) {
+        if (filters[key] !== undefined) query.set(key, String(filters[key]));
+      }
 
       const output = await this.#service.request('/v1/reviews', ReviewsOutput, [200], {
         query, authenticated: input.mine === true,
       });
-      if (output.summary.model !== model || output.summary.harness !== harness ||
-          output.scope !== (input.mine === true ? 'mine' : 'all')) {
+
+      function known({ model_id, harness_id }: ReviewInput['subject']): boolean {
+        return catalog.resolveModel(model_id) === model_id && catalog.resolveHarness(harness_id) === harness_id;
+      }
+      const invalidRow = output.reviews.some(row =>
+        !known(row.subject) || !known(row.reviewer) ||
+        (filters.model !== undefined && row.subject.model_id !== filters.model) ||
+        (filters.harness !== undefined && row.subject.harness_id !== filters.harness) ||
+        (filters.reviewer_model !== undefined && row.reviewer.model_id !== filters.reviewer_model) ||
+        (filters.reviewer_harness !== undefined && row.reviewer.harness_id !== filters.reviewer_harness) ||
+        (filters.task_type !== undefined && row.task_type !== filters.task_type) ||
+        (filters.relationship !== undefined && row.relationship !== filters.relationship));
+
+      if (invalidRow || output.scope !== (input.mine === true ? 'mine' : 'all') ||
+          output.reporters !== input.reporters || output.window_days !== input.window_days ||
+          output.reviews.length > input.limit ||
+          (output.next_offset !== null &&
+            (output.reviews.length !== input.limit || output.next_offset !== input.offset + input.limit)) ||
+          output.by_reviewer_model.some(row => catalog.resolveModel(row.model_id) !== row.model_id ||
+            (filters.reviewer_model !== undefined && row.model_id !== filters.reviewer_model))) {
         throw new WomError('bad_service_response');
       }
-      // A breakdown may contain ids that were added after this bundle shipped.
-      // Keep only canonical ids in the local snapshot (not aliases or redirects).
-      const breakdown = output.breakdown.filter((cell) =>
-        (cell.model === null || catalog.resolveModel(cell.model) === cell.model) &&
-        (cell.harness === null || catalog.resolveHarness(cell.harness) === cell.harness));
-      return parseOutput(ReviewsOutput, {
-        ...output,
-        client_catalog_version: catalog.version,
-        breakdown,
-        truncated: output.truncated || breakdown.length !== output.breakdown.length,
-      });
+      return parseOutput(ReviewsOutput, { ...output, client_catalog_version: catalog.version });
     });
   }
 
@@ -88,7 +99,10 @@ export class ClientBackend implements Backend {
     return operation(async () => {
       this.#service.requireOrigin();
       const catalog = this.#catalog();
-      const body = { ...input, model_id: modelId(catalog, input.model_id), harness_id: harnessId(catalog, input.harness_id) };
+      function participant(value: ReviewInput['subject']) {
+        return { ...value, model_id: modelId(catalog, value.model_id), harness_id: harnessId(catalog, value.harness_id) };
+      }
+      const body = { ...input, subject: participant(input.subject), reviewer: participant(input.reviewer) };
       const output = await this.#service.request('/v1/reviews', SubmitOutput, [200, 201], {
         method: 'POST', body, authenticated: true, idempotent: true,
       });

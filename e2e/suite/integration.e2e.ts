@@ -8,7 +8,7 @@ import { Sandbox } from '../support/process.ts';
 import { FIXTURE_BUNDLE, REAL_BUNDLE, Transcript } from '../support/transcript.ts';
 import type { Scenario, ScenarioResult } from '../support/transcript.ts';
 import { e1, e2, e3, e14, realSnapshot } from './catalog.ts';
-import { e4, e5, e6, e13 } from './reviews.ts';
+import { e4, e5, e6, e13, e16 } from './reviews.ts';
 import { e10, e11 } from './safety.ts';
 import { e7, e8, e9 } from './transports.ts';
 
@@ -18,7 +18,7 @@ const tests = [
   ['E3', 'launch state', e3],
   ['E4', 'admin and registration', e4],
   ['E5', 'submit, update, idempotency and deletion', e5],
-  ['E6', 'thresholds, group weighting and cache', e6],
+  ['E6', 'public reviews, weighting and moderation', e6],
   ['E7', 'Streamable HTTP MCP in both eras', e7],
   ['E8', 'stdio with configured service', e8],
   ['E9', 'HTTP edges and origin isolation', e9],
@@ -26,6 +26,7 @@ const tests = [
   ['E11', 'untrusted service responses', e11],
   ['E13', 'SQLite durability and redirects', e13],
   ['E14', 'real catalog smoke', e14],
+  ['E16', 'daily quotas, 001 upgrade and bounded scans', e16],
 ] as const;
 
 await test('Word of Model from the built bundles', async (t) => {

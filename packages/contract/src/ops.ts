@@ -14,15 +14,16 @@ import {
   BENCHMARKS_LIMIT_MAX,
   LOOKUP_LIMIT_DEFAULT,
   LOOKUP_LIMIT_MAX,
-  MIN_GROUPS_MAX,
-  MIN_GROUPS_MIN,
+  CONTRACT_VERSION,
+  REVIEWS_LIMIT_DEFAULT,
+  REVIEWS_LIMIT_MAX,
+  REVIEWS_SCAN_MAX,
   OBSERVED_MAX,
   WINDOW_DAYS_DEFAULT,
 } from './limits.ts';
 import { Contract, ReviewInput, ReviewsOutput, SubmitOutput } from './review.ts';
 import {
   DEFINITIONS,
-  Effort,
   ENUMS,
   Identity,
   Kind,
@@ -31,6 +32,8 @@ import {
   LookupStatus,
   MatchedBy,
   Registration,
+  Relationship,
+  ReporterFilter,
   SourceId,
   TaskType,
   WindowDays,
@@ -66,22 +69,28 @@ export const BenchmarksInput = z
 /** The parsed input: `limit` is always present. */
 export type BenchmarksInput = z.output<typeof BenchmarksInput>;
 
-/** When `mine` is not `true`, at least one of `model`, `harness`. `window_days` defaults to 180. */
-export const ReviewsInput = z
-  .strictObject({
-    model: ModelId.optional(),
-    harness: HarnessId.optional(),
-    effort: Effort.optional(),
-    task_type: TaskType.optional(),
-    window_days: WindowDays.default(WINDOW_DAYS_DEFAULT),
-    mine: z.boolean().optional(),
-  })
-  .superRefine((input, ctx) => {
-    if (input.mine !== true && input.model === undefined && input.harness === undefined) {
-      for (const field of ['model', 'harness'] satisfies FieldName[]) ctx.addIssue({ code: 'custom', path: [field] });
-    }
-  });
-/** The parsed input: `window_days` is always present. */
+export const REVIEW_DIMENSIONS = ['model', 'harness', 'reviewer_model', 'reviewer_harness'] as const;
+export const REVIEW_QUERY_FIELDS = [
+  ...REVIEW_DIMENSIONS, 'task_type', 'relationship', 'reporters', 'window_days', 'mine', 'limit', 'offset',
+] as const;
+
+export const ReviewsInput = z.strictObject({
+  model: ModelId.optional(),
+  harness: HarnessId.optional(),
+  reviewer_model: ModelId.optional(),
+  reviewer_harness: HarnessId.optional(),
+  task_type: TaskType.optional(),
+  relationship: Relationship.optional(),
+  reporters: ReporterFilter.default('all'),
+  window_days: WindowDays.default(WINDOW_DAYS_DEFAULT),
+  mine: z.boolean().optional(),
+  limit: z.int().min(1).max(REVIEWS_LIMIT_MAX).default(REVIEWS_LIMIT_DEFAULT),
+  offset: z.int().min(0).max(REVIEWS_SCAN_MAX).default(0),
+}).superRefine((input, ctx) => {
+  if (input.mine !== true && REVIEW_DIMENSIONS.every(field => input[field] === undefined)) {
+    for (const field of REVIEW_DIMENSIONS) ctx.addIssue({ code: 'custom', path: [field] });
+  }
+});
 export type ReviewsInput = z.output<typeof ReviewsInput>;
 
 // `submitReview` takes `ReviewInput` (review.ts).
@@ -167,7 +176,7 @@ export type BenchmarksOutput = z.infer<typeof BenchmarksOutput>;
 export const Health = z.strictObject({ ok: z.literal(true) });
 export type Health = z.infer<typeof Health>;
 
-// GitHub is reserved in Identity, not advertised by contract 1 status (section 8.3).
+// GitHub is reserved in Identity, not advertised by contract status (section 8.3).
 const IDENTITY_MODES_BY_REGISTRATION = {
   open: ['anonymous', 'invite'],
   invite: ['invite'],
@@ -182,7 +191,6 @@ export const StatusOutput = z.strictObject({
   catalog_version: CatalogVersion,
   registration: Registration,
   identity_modes: z.array(Identity).max(IDENTITY_MODES_BY_REGISTRATION.open.length),
-  min_groups: z.int().min(MIN_GROUPS_MIN).max(MIN_GROUPS_MAX),
 }).refine(({ registration, identity_modes }) => {
   const expected = IDENTITY_MODES_BY_REGISTRATION[registration];
   return identity_modes.length === expected.length && expected.every((mode, index) => mode === identity_modes[index]);
@@ -241,7 +249,7 @@ function exactly<T extends Json>(value: T): z.ZodType<T> {
 }
 
 export type VocabOutput = {
-  contract: 1;
+  contract: typeof CONTRACT_VERSION;
   /** Every enum of section 3.3 by name. */
   enums: { readonly [Name in EnumName]: readonly string[] };
   definitions: { readonly [Key in DefinitionKey]: string };
@@ -263,7 +271,7 @@ function deepFreeze<T>(value: T): T {
  * its review schema is its own copy.
  */
 export const VOCAB: VocabOutput = deepFreeze({
-  contract: 1,
+  contract: CONTRACT_VERSION,
   enums: ENUMS,
   definitions: DEFINITIONS,
   review_schema: inputJsonSchema(ReviewInput),

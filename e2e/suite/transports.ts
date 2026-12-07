@@ -6,7 +6,7 @@ import {
 } from '@wom/contract';
 import { FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
 import {
-  cliError, cliOK, FULL, HARNESS, httpError, httpValue, MODEL, postReview, readReviews, registerCli, registerHttp,
+  cliError, cliOK, REVIEW, HARNESS, httpError, httpValue, MODEL, postReview, readReviews, registerCli, registerHttp,
 } from '../support/data.ts';
 import { bearer, http } from '../support/http.ts';
 import { assertServerInfo, assertToolList, object, parseMcpWire, remote, REQUEST_OPTIONS, stdio, toolOutput } from '../support/mcp.ts';
@@ -38,7 +38,7 @@ export async function e7(box: Sandbox): Promise<void> {
     assertBudget(aggregate);
     assert.equal(toolOutput(aggregate, ReviewsOutput).scope, 'all');
     const before = box.transcript.readSteps().length;
-    toolOutput(await call(unauthenticated, 3, FULL), ErrorBody, 'auth_required');
+    toolOutput(await call(unauthenticated, 3, REVIEW), ErrorBody, 'auth_required');
     const wire = box.transcript.readSteps().slice(before).filter((step) => step.surface === 'mcp_http');
     assert(wire.some((step) => step.status === 200 && JSON.parse(step.request.body).method === 'tools/call'));
     toolOutput(await call(unauthenticated, 2, reviewsArgs), ErrorBody, 'auth_required');
@@ -47,7 +47,7 @@ export async function e7(box: Sandbox): Promise<void> {
     const invalid = await remote(box, server.origin, { modern, token: 'not-a-reporter-token' });
     assertToolList(await invalid.listTools(undefined, REQUEST_OPTIONS));
     assert.equal(toolOutput(await call(invalid, 2, { model: MODEL }), ReviewsOutput).scope, 'all');
-    toolOutput(await call(invalid, 3, FULL), ErrorBody, 'invalid_token');
+    toolOutput(await call(invalid, 3, REVIEW), ErrorBody, 'invalid_token');
     toolOutput(await call(invalid, 2, reviewsArgs), ErrorBody, 'invalid_token');
     await invalid.close();
 
@@ -57,11 +57,11 @@ export async function e7(box: Sandbox): Promise<void> {
     assert.equal(toolOutput(await call(authenticated, 2, { model: MODEL }), ReviewsOutput).scope, 'all');
     const publicLog = await until(() => serviceRequests(server.child)[beforePublic], 'Missing public MCP request log');
     assert.equal(object(publicLog).reporter_id, null);
-    const saved = toolOutput(await call(authenticated, 3, FULL), SubmitOutput);
-    assert.deepEqual([saved.revision, saved.stratum, saved.client_catalog_version], [1, 'anonymous', null]);
+    const saved = toolOutput(await call(authenticated, 3, REVIEW), SubmitOutput);
+    assert.deepEqual([saved.revision, saved.reporter_kind, saved.client_catalog_version], [1, 'self_registered', null]);
     const count = modern ? 2 : 1;
-    assert.equal(toolOutput(await call(authenticated, 2, reviewsArgs), ReviewsOutput).summary.own_reviews, count);
-    assert.equal((await readReviews(box, server, '/v1/reviews?mine=true', reporter.token)).summary.own_reviews, count);
+    assert.equal(toolOutput(await call(authenticated, 2, reviewsArgs), ReviewsOutput).summary.reviews, count);
+    assert.equal((await readReviews(box, server, '/v1/reviews?mine=true', reporter.token)).summary.reviews, count);
     await authenticated.close();
   }
 }
@@ -75,14 +75,14 @@ export async function e8(box: Sandbox): Promise<void> {
   assertToolList(await client.listTools(undefined, REQUEST_OPTIONS));
   assert.equal(toolOutput(await call(client, 0, lookupArgs), LookupOutput).status, 'resolved');
   assert.equal(toolOutput(await call(client, 1, benchmarkArgs), BenchmarksOutput).results.length, 2);
-  const saved = toolOutput(await call(client, 3, FULL), SubmitOutput);
+  const saved = toolOutput(await call(client, 3, REVIEW), SubmitOutput);
   assert.equal(saved.client_catalog_version, FIXTURE_SNAPSHOT.catalog_version);
   const own = await call(client, 2, reviewsArgs);
   assertBudget(own);
   const output = toolOutput(own, ReviewsOutput);
   assert.equal(output.client_catalog_version, FIXTURE_SNAPSHOT.catalog_version);
-  assert.equal(output.summary.own_reviews, 1);
-  assert.equal((await readReviews(box, server, '/v1/reviews?mine=true', registered.token)).summary.own_reviews, 1);
+  assert.equal(output.summary.reviews, 1);
+  assert.equal((await readReviews(box, server, '/v1/reviews?mine=true', registered.token)).summary.reviews, 1);
   await client.close();
   assert.deepEqual(other.requests, [], 'The stdio child must ignore WOM_URL');
 }
@@ -103,7 +103,7 @@ export async function e9(box: Sandbox): Promise<void> {
   const body = '{"error":"invalid_request"}';
   const expected = [
     'HTTP/1.1 400 Bad Request', 'Content-Type: application/json; charset=utf-8',
-    'X-Content-Type-Options: nosniff', 'Wom-Contract: 1', 'Cache-Control: no-store',
+    'X-Content-Type-Options: nosniff', 'Wom-Contract: 2', 'Cache-Control: no-store',
     'Connection: close', `Content-Length: ${Buffer.byteLength(body)}`, '', body,
   ].join('\r\n');
   const probes = [
@@ -142,10 +142,10 @@ export async function e9(box: Sandbox): Promise<void> {
   const { registered, persona } = await registerCli(box, server);
   httpValue(await http(box, server.origin, '/v1/reviews', {
     method: 'POST', headers: { ...bearer(registered.token), 'content-type': 'application/json' },
-    raw: `{"effort":"synthetic-invalid",${JSON.stringify(FULL).slice(1)}`,
+    raw: `{"overall":"synthetic-invalid",${JSON.stringify(REVIEW).slice(1)}`,
   }), 201, SubmitOutput);
-  for (let index = 1; index < 30; index++) await postReview(box, server, registered.token, FULL);
-  const limited = await http(box, server.origin, '/v1/reviews', { method: 'POST', headers: bearer(registered.token), json: FULL });
+  for (let index = 1; index < 30; index++) await postReview(box, server, registered.token, REVIEW);
+  const limited = await http(box, server.origin, '/v1/reviews', { method: 'POST', headers: bearer(registered.token), json: REVIEW });
   httpError(limited, 'rate_limited');
   for (let index = 0; index < 4; index++) await registerHttp(box, server);
   httpError(await http(box, server.origin, '/v1/reporters', { method: 'POST', json: {} }), 'rate_limited');
@@ -159,7 +159,7 @@ export async function e9(box: Sandbox): Promise<void> {
   const redirector = await recordingStub(box, () => ({ status: 302, headers: { location: recorder.origin.href }, json: {} }));
   cliError(await cli(box, ['--url', redirector.origin.origin, 'reviews', '--model', MODEL], { persona }), 'service_unreachable');
   assert.equal(recorder.requests.length, 1, 'Redirect target must not be reached');
-  httpError(await http(box, server.origin, '/v1/lookup?q=one-1', { headers: { 'wom-contract': '2' } }), 'unsupported_contract');
+  httpError(await http(box, server.origin, '/v1/lookup?q=one-1', { headers: { 'wom-contract': '1' } }), 'unsupported_contract');
   httpError(await http(box, server.origin, '/v1/lookup?q=one-1&extra=value'), 'invalid_request');
   httpError(await http(box, server.origin, '/v1/lookup?q=one-1&q=one-2'), 'invalid_request');
   for (let index = 0; index < 20; index++) {

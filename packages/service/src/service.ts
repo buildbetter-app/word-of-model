@@ -1,15 +1,14 @@
 import type { Catalog } from '@wom/catalog';
 import {
-  ANON_REGISTRATIONS_PER_DAY_GLOBAL, ANON_REGISTRATIONS_PER_PREFIX_PER_DAY, ANON_REVIEWS_PER_DAY,
+  ANON_REGISTRATIONS_PER_DAY_GLOBAL, ANON_REGISTRATIONS_PER_PREFIX_PER_DAY, CONTRACT_VERSION, NEW_REVIEWS_PER_REPORTER_PER_DAY,
   BenchmarksOutput, IdempotencyKey, IsoDate, LookupOutput, MAX_REVISIONS, Registered, ReporterDeleted, ReporterToken,
-  ReporterView, REVIEWS_CACHE_MAX_ENTRIES, ReviewInput, ReviewsOutput, SERVICE_NAME, Snapshot, StatusOutput,
-  SubmitOutput, TokenRotated, TRUSTED_REVIEWS_PER_DAY, UPDATE_WINDOW_DAYS, Version, WomError,
-  parseInput, parseOutput, toWomError,
+  ReporterView, REVIEWS_CACHE_MAX_ENTRIES, REVIEW_NOTICE, ReviewDeleted, ReviewInput, ReviewsOutput, SERVICE_NAME, Snapshot, StatusOutput,
+  SubmitOutput, TokenRotated, UPDATE_WINDOW_DAYS, Version, WomError,
+  parseInput, parseOutput, reporterKind, toWomError,
 } from '@wom/contract';
 import type {
-  AuthState, Backend, Caller, HarnessId, Identity, ModelId, RegisterInput, ReviewsInput, Stratum,
+  AuthState, Backend, Caller, HarnessId, ModelId, RegisterInput, ReviewId, ReviewsInput,
 } from '@wom/contract';
-import { aggregateReviews } from './aggregate.ts';
 import type { ServiceConfig } from './config.ts';
 import { ReviewAggregationBudget, ReviewsCache } from './limits.ts';
 import { mintId, mintToken, sha256 } from './secrets.ts';
@@ -33,6 +32,7 @@ interface Runtime {
   view(caller: Caller): ReporterView;
   rotate(caller: Caller): TokenRotated;
   remove(caller: Caller): ReporterDeleted;
+  removeReview(caller: Caller, review: ReviewId): ReviewDeleted;
   submit(caller: Caller, input: ReviewInput, idempotencyHeader?: string): { output: SubmitOutput; created: boolean };
 }
 
@@ -60,13 +60,12 @@ function active<T extends { revoked: 0 | 1 }>(reporter: T | undefined): T {
   return reporter;
 }
 
-function stratum(identity: Identity): Stratum {
-  return identity === 'invite' ? 'trusted' : 'anonymous';
-}
-
 function bodyHash(input: ReviewInput): string {
-  const keys = Object.keys(input).sort();
-  return sha256(JSON.stringify(input, keys));
+  const sorted = { ...input, traits: [...input.traits].sort() };
+  return sha256(JSON.stringify(sorted, (_key, value: unknown) => {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a === b ? 0 : 1));
+  }));
 }
 
 function implementation({ catalog, store, config, version, now = () => new Date(), monotonic }: {
@@ -78,8 +77,8 @@ function implementation({ catalog, store, config, version, now = () => new Date(
   const harnessIds = new Set(snapshot.harnesses.map(({ id }) => id));
   const ids = { models: JSON.stringify([...modelIds]), harnesses: JSON.stringify([...harnessIds]) };
   const status = parseOutput(StatusOutput, {
-    contract: 1, service: SERVICE_NAME, version: parseOutput(Version, version), catalog_version: catalog.version,
-    registration: config.registration, min_groups: config.minGroups,
+    contract: CONTRACT_VERSION, service: SERVICE_NAME, version: parseOutput(Version, version), catalog_version: catalog.version,
+    registration: config.registration,
     identity_modes: config.registration === 'open' ? ['anonymous', 'invite'] : config.registration === 'invite' ? ['invite'] : [],
   });
   const origin = now().getTime() - performance.now();
@@ -102,26 +101,26 @@ function implementation({ catalog, store, config, version, now = () => new Date(
   function reviews(caller: Caller | null, input: ReviewsInput): ReviewsOutput {
     const ms = tick();
     const through = store.acceptDay(utcDay(now().getTime()));
+    const { mine: _mine, window_days, ...selection } = input;
     const filter: ReviewFilter = {
-      model: input.model === undefined ? null : model(input.model),
-      harness: input.harness === undefined ? null : harness(input.harness),
-      effort: input.effort ?? null, task_type: input.task_type ?? null,
-      from: addDays(through, 1 - input.window_days), through,
+      ...selection,
+      model: input.model === undefined ? undefined : model(input.model),
+      harness: input.harness === undefined ? undefined : harness(input.harness),
+      reviewer_model: input.reviewer_model === undefined ? undefined : model(input.reviewer_model),
+      reviewer_harness: input.reviewer_harness === undefined ? undefined : harness(input.reviewer_harness),
+      from: addDays(through, 1 - window_days), through,
     };
-    // Resolved identifiers, applied defaults and the UTC date range form the key.
     const key = JSON.stringify(filter);
     return store.read(() => {
       const epoch = store.visibilityEpoch();
       const cached = caller === null ? cache.get(key, ms) : undefined;
       if (cached?.epoch === epoch) return cached.output;
       if (caller !== null) active(store.reporter(caller.reporter_id));
-      const output = aggregationBudget.run(() => {
-        const totals = store.queryReviewTotals(filter, ids, caller?.reporter_id ?? null, config.minGroups);
-        return aggregateReviews({
-          filter, totals, scope: caller === null ? 'all' : 'mine', minGroups: config.minGroups,
-          windowDays: input.window_days, catalogVersion: catalog.version,
-        });
-      });
+      const output = aggregationBudget.run(() => parseOutput(ReviewsOutput, {
+        contract: CONTRACT_VERSION, catalog_version: catalog.version, client_catalog_version: null,
+        scope: caller === null ? 'all' : 'mine', window_days, reporters: filter.reporters, notice: REVIEW_NOTICE,
+        ...store.queryReviews(filter, ids, caller?.reporter_id ?? null),
+      }));
       if (caller === null) cache.set(key, { epoch, output }, ms);
       return output;
     });
@@ -157,13 +156,13 @@ function implementation({ catalog, store, config, version, now = () => new Date(
         const reporter_id = mintId('rep');
         const token = mintToken();
         store.addReporter(reporter_id, sha256(token), identity, group, day);
-        return parseOutput(Registered, { contract: 1, reporter_id, token, identity, stratum: stratum(identity) });
+        return parseOutput(Registered, { contract: CONTRACT_VERSION, reporter_id, token, identity, reporter_kind: reporterKind(identity) });
       });
     },
     view(caller) {
       const row = active(store.reporterView(caller.reporter_id));
       return {
-        contract: 1, reporter_id: row.id, identity: row.identity, stratum: stratum(row.identity),
+        contract: CONTRACT_VERSION, reporter_id: row.id, identity: row.identity, reporter_kind: reporterKind(row.identity),
         reviews: row.reviews, created_on: row.created_on,
       };
     },
@@ -172,18 +171,28 @@ function implementation({ catalog, store, config, version, now = () => new Date(
         const row = active(store.reporter(caller.reporter_id));
         const token = mintToken();
         store.rotateToken(row.id, sha256(token));
-        return parseOutput(TokenRotated, { contract: 1, reporter_id: row.id, token });
+        return parseOutput(TokenRotated, { contract: CONTRACT_VERSION, reporter_id: row.id, token });
       });
     },
     remove(caller) {
       return store.write(() => {
         const row = active(store.reporterView(caller.reporter_id));
         store.deleteReporter(row.id);
-        return parseOutput(ReporterDeleted, { contract: 1, deleted_reviews: row.reviews });
+        return parseOutput(ReporterDeleted, { contract: CONTRACT_VERSION, deleted_reviews: row.reviews });
+      });
+    },
+    removeReview(caller, review) {
+      return store.write(() => {
+        active(store.reporter(caller.reporter_id));
+        if (!store.deleteReview(caller.reporter_id, review)) throw new WomError('unknown_review');
+        return { contract: CONTRACT_VERSION };
       });
     },
     submit(caller, input, idempotencyHeader) {
-      const canonical = { ...input, model_id: model(input.model_id), harness_id: harness(input.harness_id) };
+      function participant(value: ReviewInput['subject']) {
+        return { ...value, model_id: model(value.model_id), harness_id: harness(value.harness_id) };
+      }
+      const canonical = { ...input, subject: participant(input.subject), reviewer: participant(input.reviewer) };
       const key = idempotencyHeader === undefined ? undefined : IdempotencyKey.safeParse(idempotencyHeader);
       if (key !== undefined && !key.success) throw new WomError('invalid_request', { fields: ['header'] });
       const idemHash = key === undefined ? null : sha256(`${caller.reporter_id}:${key.data}`);
@@ -191,11 +200,11 @@ function implementation({ catalog, store, config, version, now = () => new Date(
       const { day: today, ms } = acceptedTime();
       return store.write(() => {
         const reporter = active(store.reporter(caller.reporter_id));
-        const tier = stratum(reporter.identity);
+        const kind = reporterKind(reporter.identity);
         const result = (row: { id: string; revision: number; created_on: string }, created: boolean) => ({
           created,
           output: parseOutput(SubmitOutput, {
-            contract: 1, review_id: row.id, revision: row.revision, stratum: tier,
+            contract: CONTRACT_VERSION, review_id: row.id, revision: row.revision, reporter_kind: kind,
             updatable_until: parseOutput(IsoDate, addDays(row.created_on, UPDATE_WINDOW_DAYS)),
             catalog_version: catalog.version, client_catalog_version: null,
           }),
@@ -207,13 +216,14 @@ function implementation({ catalog, store, config, version, now = () => new Date(
             return result(previous, false);
           }
         }
-        const cap = tier === 'trusted' ? TRUSTED_REVIEWS_PER_DAY : ANON_REVIEWS_PER_DAY;
-        if (!store.takeDaily(today, 'reviews_reporter', reporter.id, cap)
-          || (tier === 'anonymous' && !store.takeDaily(today, 'reviews_anon_global', '*', config.anonDailyReviewCap))) {
-          throw new WomError('rate_limited', { retryAfterS: untilTomorrow(ms) });
-        }
         const write = { input: canonical, reporter: reporter.id, today, idemHash, bodyHash: hash };
-        if (input.review_id === undefined) return result(store.insertReview(mintId('rev'), write), true);
+        if (input.review_id === undefined) {
+          if (!store.takeDaily(today, 'reviews_reporter', reporter.id, NEW_REVIEWS_PER_REPORTER_PER_DAY)
+              || (kind === 'self_registered' && !store.takeDaily(today, 'reviews_anon_global', '*', config.anonDailyReviewCap))) {
+            throw new WomError('rate_limited', { retryAfterS: untilTomorrow(ms) });
+          }
+          return result(store.insertReview(mintId('rev'), write), true);
+        }
         const existing = store.findOwnedReview(reporter.id, input.review_id);
         if (existing === undefined) throw new WomError('unknown_review');
         if (existing.revision >= MAX_REVISIONS || addDays(existing.created_on, UPDATE_WINDOW_DAYS) < today) {
@@ -236,7 +246,7 @@ function implementation({ catalog, store, config, version, now = () => new Date(
         const row = store.reporterForToken(sha256(token.data));
         if (row === undefined) return { caller: null, auth: 'invalid' };
         if (row.revoked !== 0) return { caller: null, auth: 'revoked' };
-        return { caller: { reporter_id: row.id, identity: row.identity, stratum: stratum(row.identity), group: row.group_slug }, auth: 'valid' };
+        return { caller: { reporter_id: row.id, identity: row.identity, reporter_kind: reporterKind(row.identity), group: row.group_slug }, auth: 'valid' };
       });
     },
     backendFor(ctx) {
@@ -244,7 +254,7 @@ function implementation({ catalog, store, config, version, now = () => new Date(
         async lookup(input) { return checked(() => parseOutput(LookupOutput, catalog.lookup(input))); },
         async getBenchmarks(input) { return checked(() => parseOutput(BenchmarksOutput, catalog.getBenchmarks(input))); },
         async getReviews(input) {
-          return checked(() => parseOutput(ReviewsOutput, reviews(input.mine === true ? requireCaller(ctx) : null, input)));
+          return checked(() => reviews(input.mine === true ? requireCaller(ctx) : null, input));
         },
         async submitReview(input) {
           return checked(() => runtime.submit(requireCaller(ctx), parseInput(ReviewInput, input)).output);

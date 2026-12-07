@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, re
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Registered } from '@wom/contract';
+import { Registered, ReviewsOutput, Snapshot, SubmitOutput } from '@wom/contract';
 import { Child, childEnv } from '../support/process.ts';
 import { checkDistribution } from './distribution.ts';
 import { publishRefresh } from './refresh-publish.ts';
@@ -86,6 +86,8 @@ async function checkAdminDocs(root: string): Promise<void> {
     '--db', './wom-data/wom.sqlite'], root, childEnv(home));
   let reporterId = '';
   let reporterToken = '';
+  let reviewId = '';
+  let reviewPath = '';
   try {
     const { port } = JSON.parse(await child.line(0)) as { port: number };
     assert(Number.isInteger(port) && port > 0 && port <= 65_535);
@@ -93,14 +95,14 @@ async function checkAdminDocs(root: string): Promise<void> {
     for (const file of ['README.md', 'docs/spec.md', 'docs/self-hosting.md']) {
       const doc = readFileSync(join(ROOT, file), 'utf8');
       const lines = doc.split('\n').filter(line => /^(?:wom|node dist\/wom\.mjs) admin /.test(line));
-      assert.equal(lines.length, file === 'docs/self-hosting.md' ? 6 : 1);
+      assert.equal(lines.length, file === 'docs/self-hosting.md' ? 8 : 1);
       for (const line of lines) {
         const args = line.split(' #')[0]!.trim().split(/\s+/).slice(line.startsWith('wom ') ? 1 : 2);
         assert.deepEqual(args.slice(0, 3), ['admin', '--db', './wom-data/wom.sqlite']);
-        assert(args.every(arg => /^[a-z0-9./-]+$/.test(arg) || arg === '"$reporter_id"'));
+        assert(args.every(arg => /^[a-z0-9./-]+$/.test(arg) || ['"$reporter_id"', '"$review_id"'].includes(arg)));
         const result = spawnSync('bash', ['--noprofile', '--norc', '-c', line], {
           cwd: root, encoding: 'utf8', timeout: 20_000,
-          env: childEnv(home, { PATH: [root, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter), reporter_id: reporterId }),
+          env: childEnv(home, { PATH: [root, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter), reporter_id: reporterId, review_id: reviewId }),
         });
         if (result.error !== undefined) throw result.error;
         assert.equal(result.status, 0);
@@ -112,6 +114,26 @@ async function checkAdminDocs(root: string): Promise<void> {
           });
           assert.equal(response.status, 201);
           ({ reporter_id: reporterId, token: reporterToken } = Registered.parse(await response.json()));
+          const snapshot = Snapshot.parse(await (await fetch(origin + '/v1/snapshot')).json());
+          const [subject, reviewer] = snapshot.models;
+          const harness = snapshot.harnesses[0];
+          assert(subject && reviewer && harness);
+          const review = await fetch(origin + '/v1/reviews', {
+            method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${reporterToken}` },
+            body: JSON.stringify({
+              subject: { model_id: subject.id, harness_id: harness.id, effort: 'default' },
+              reviewer: { model_id: reviewer.id, harness_id: harness.id, effort: 'default' },
+              relationship: 'reviewed_its_work', task_type: 'analysis', interactions: 1, overall: 4,
+              behaviors: {}, traits: [], reasoning: 'The model explained the checks and clearly described what it had observed.',
+            }),
+          });
+          assert.equal(review.status, 201);
+          reviewId = SubmitOutput.parse(await review.json()).review_id;
+          reviewPath = `${origin}/v1/reviews?model=${encodeURIComponent(subject.id)}`;
+        }
+        if (args[3] === 'hide-review' || args[3] === 'unhide-review') {
+          const page = ReviewsOutput.parse(await (await fetch(reviewPath)).json());
+          assert.equal(page.reviews.some(row => row.review_id === reviewId), args[3] === 'unhide-review');
         }
         if (args[4] === 'list' && args[3] === 'reporter') assert(value.some((row: { reporter_id: string }) => row.reporter_id === reporterId));
       }
@@ -160,6 +182,7 @@ try {
   }
   const installed = join(scratch, 'installed');
   mkdirSync(installed);
+  writeFileSync(join(installed, 'package.json'), '{"private":true}\n');
   const install = command(installed, 'npm', 'install', '--offline', '--no-fund', '--no-audit', '--ignore-scripts',
     '--cache', join(scratch, 'npm-cache'), join(out, tarball));
   assert.equal(install.status, 0, install.stderr);
@@ -180,12 +203,14 @@ try {
   const spec = readFileSync(join(ROOT, 'docs/spec.md'), 'utf8');
   const launch = spec.slice(spec.indexOf('### 8.1 '), spec.indexOf('### 8.2 '));
   const numbers = spec.slice(spec.indexOf('### 10.2 '), spec.indexOf('### 10.3 '));
-  for (const section of [launch, numbers]) {
-    for (const phrase of ['`none`', '`insufficient`', 'default 5', 'range 1 to 10']) assert(section.includes(phrase));
-  }
+  assert(launch.includes('`invited`') && launch.includes('`self_registered`') && launch.includes('Both kinds publish immediately.'));
   const audience = numbers.split('\n').find(line => line.startsWith('| S8 '));
   assert(audience?.includes('local operators') && audience.includes('service logs') && audience.includes('Tokens remain owner-only.'));
-  console.log('PASS spec states the configurable public threshold, empty evidence states and local operator audience');
+  const reasoning = numbers.split('\n').find(line => line.startsWith('| S10 '));
+  assert(reasoning?.includes('Unverified normalized text'));
+  const outputs = spec.split('\n').find(line => line.startsWith('| 20 | Reviews written'));
+  assert(outputs?.includes('Public individual rows') && outputs.includes('fixed notice') && outputs.includes('25 rows'));
+  console.log('PASS spec states public visibility, the S10 field and the owner and operator audiences');
 
   const candidate = join(scratch, 'artifact');
   const checkout = join(scratch, 'checkout');

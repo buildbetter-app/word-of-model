@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const NAME = 'word-of-model';
 const REGISTRY_NAME = 'io.github.buildbetter-app/word-of-model';
-const DESCRIPTION = 'AI model and coding harness catalog, benchmarks, and delegation reviews.';
+const DESCRIPTION = 'AI model and coding harness catalog, benchmarks, and public model reviews.';
 const ENDPOINT = 'https://word-of-model.com/mcp';
 
 // These are the distribution files with product metadata. MCP configs and

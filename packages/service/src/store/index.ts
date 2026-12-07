@@ -3,14 +3,14 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import {
-  ANON_REPORTER_RETENTION_DAYS, ANON_REVIEW_RETENTION_DAYS, CHECKS, FAILURE_MODES, WomError, isInfraOnly,
+  BEHAVIORS, TRAITS, WomError,
 } from '@wom/contract';
 import type { GroupSlug, Identity, IsoDate, ReporterId, ReviewId, ReviewInput, Snapshot } from '@wom/contract';
 import { MINUTE_MS, addDays, utcDay } from '../time.ts';
 import { databasePath } from '../config.ts';
 import { migrations } from './migrations/index.ts';
 import { createReviewQueries } from './review-queries.ts';
-import type { CatalogIds, ReviewFilter, ReviewTotals } from './review-queries.ts';
+import type { CatalogIds, ReviewFilter, ReviewResults } from './review-queries.ts';
 
 type CounterScope = 'reviews_reporter' | 'reviews_anon_global' | 'registrations_prefix' | 'registrations_anon_global';
 type ReporterRow = { id: ReporterId; identity: Identity; group_slug: GroupSlug | null; revoked: 0 | 1; created_on: IsoDate };
@@ -44,7 +44,9 @@ export interface Store {
   findOwnedReview(id: ReporterId, review: ReviewId): ReviewRow | undefined;
   insertReview(id: ReviewId, write: ReviewWrite): ReviewRow;
   replaceReview(id: ReviewId, write: ReviewWrite): ReviewRow;
-  queryReviewTotals(filter: ReviewFilter, ids: CatalogIds, mine: ReporterId | null, minGroups: number): ReviewTotals;
+  deleteReview(reporter: ReporterId, review: ReviewId): boolean;
+  setReviewHidden(review: ReviewId, hidden: boolean): boolean;
+  queryReviews(filter: ReviewFilter, ids: CatalogIds, mine: ReporterId | null): ReviewResults;
   backup(path: string): Promise<void>;
 }
 
@@ -87,19 +89,20 @@ const reporterColumns = 'p.id, p.identity, p.group_slug, p.revoked, p.created_on
 const reporterWithCount = `${reporterColumns}, (SELECT COUNT(*) FROM reviews r WHERE r.reporter_id = p.id) AS reviews`;
 const reviewColumns = 'id, revision, created_on, body_hash';
 const reviewFields = [
-  'idem_hash', 'body_hash', 'model_id', 'harness_id', 'effort', 'task_type', 'task_size', 'finished',
-  'checks', 'first_pass', 'review_rounds', 'retries', 'redone_by_other', 'merge_state', 'failure_modes',
-  'infra_only', 'updated_on',
+  'idem_hash', 'body_hash', 'subject_model', 'subject_harness', 'subject_effort',
+  'reviewer_model', 'reviewer_harness', 'reviewer_effort', 'relationship', 'task_type', 'interactions',
+  'overall', ...BEHAVIORS, 'traits', 'reasoning', 'updated_on',
 ] as const;
 
 function reviewValues({ input, today, idemHash, bodyHash }: ReviewWrite) {
-  const mask = (all: readonly string[], chosen: readonly string[]) => all.reduce(
-    (bits, value, i) => chosen.includes(value) ? bits | (1 << i) : bits, 0,
-  );
-  return [idemHash, bodyHash, input.model_id, input.harness_id, input.effort, input.task_type, input.task_size, input.finished,
-    mask(CHECKS, input.checks), input.first_pass === null ? null : Number(input.first_pass), input.review_rounds,
-    input.retries, Number(input.redone_by_other), input.merge_state, mask(FAILURE_MODES, input.failure_modes),
-    Number(isInfraOnly(input)), today];
+  const mask = TRAITS.reduce((bits, trait, i) => input.traits.includes(trait) ? bits + 2 ** i : bits, 0);
+  const { subject, reviewer } = input;
+  return [
+    idemHash, bodyHash, subject.model_id, subject.harness_id, subject.effort,
+    reviewer.model_id, reviewer.harness_id, reviewer.effort, input.relationship, input.task_type,
+    input.interactions, input.overall, ...BEHAVIORS.map(key => input.behaviors[key] ?? null),
+    mask, input.reasoning, today,
+  ];
 }
 
 function requiredReview(value: unknown): ReviewRow {
@@ -111,7 +114,7 @@ function sqliteStore(db: DatabaseSync, dbPath: string): Store {
   let timer: ReturnType<typeof setInterval> | undefined;
   let closed = false;
   let prunedThrough: IsoDate | undefined;
-  const queryReviewTotals = createReviewQueries(db);
+  const queryReviews = createReviewQueries(db);
   const storedDay = db.prepare("SELECT value FROM meta WHERE key = 'last_utc_day'");
   const advanceDay = db.prepare("UPDATE meta SET value = ? WHERE key = 'last_utc_day' AND value < ?");
   const epoch = db.prepare("SELECT value FROM meta WHERE key = 'visibility_epoch'");
@@ -124,12 +127,6 @@ function sqliteStore(db: DatabaseSync, dbPath: string): Store {
     if (prunedThrough !== day) {
       transaction(db, 'BEGIN IMMEDIATE', () => {
         db.prepare('DELETE FROM daily_counters WHERE day < ?').run(addDays(day, -1));
-        db.prepare(`DELETE FROM reviews WHERE created_on < ? AND reporter_id IN (
-          SELECT id FROM reporters WHERE identity = 'anonymous'
-        )`).run(addDays(day, 1 - ANON_REVIEW_RETENTION_DAYS));
-        db.prepare(`DELETE FROM reporters WHERE identity = 'anonymous' AND created_on < ?
-          AND NOT EXISTS (SELECT 1 FROM reviews WHERE reporter_id = reporters.id)`)
-          .run(addDays(day, -ANON_REPORTER_RETENTION_DAYS));
       });
       if (db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.busy === 0) prunedThrough = day;
     }
@@ -149,8 +146,11 @@ function sqliteStore(db: DatabaseSync, dbPath: string): Store {
     reconcile(redirects) {
       if (redirects.length === 0) return;
       transaction(db, 'BEGIN IMMEDIATE', () => {
-        const update = db.prepare('UPDATE reviews SET model_id = ? WHERE model_id = ?');
-        for (const { from, to } of redirects) update.run(to, from);
+        const resolve = JSON.stringify(Object.fromEntries(redirects.map(({ from, to }) => [from, to])));
+        db.prepare(`UPDATE reviews SET
+          subject_model = COALESCE(? ->> subject_model, subject_model),
+          reviewer_model = COALESCE(? ->> reviewer_model, reviewer_model)
+          WHERE ? ->> subject_model IS NOT NULL OR ? ->> reviewer_model IS NOT NULL`).run(resolve, resolve, resolve, resolve);
       });
     },
     startCounterMaintenance(now) {
@@ -223,7 +223,15 @@ function sqliteStore(db: DatabaseSync, dbPath: string): Store {
       return requiredReview(db.prepare(`UPDATE reviews SET revision = revision + 1, ${reviewFields.map((field) => `${field} = ?`).join(', ')}
         WHERE id = ? AND reporter_id = ? RETURNING ${reviewColumns}`).get(...reviewValues(write), id, write.reporter));
     },
-    queryReviewTotals,
+    deleteReview(reporter, review) {
+      return db.prepare('DELETE FROM reviews WHERE id = ? AND reporter_id = ?').run(review, reporter).changes !== 0;
+    },
+    setReviewHidden(review, hidden) {
+      const result = db.prepare('UPDATE reviews SET hidden = ? WHERE id = ? AND hidden <> ?')
+        .run(Number(hidden), review, Number(hidden));
+      return result.changes !== 0 || db.prepare('SELECT 1 FROM reviews WHERE id = ?').get(review) !== undefined;
+    },
+    queryReviews,
     async backup(path) {
       acceptDay(utcDay(Date.now()));
       const destination = resolveDatabasePath(path);
@@ -256,11 +264,13 @@ export function openStore(dbPath: string, { create = true }: { create?: boolean 
     const existing = pathToFileURL(path);
     existing.searchParams.set('mode', 'rw');
     db = new DatabaseSync(existing.href, { timeout: 5000 });
-    if (!create && !db.prepare("SELECT 1 FROM meta WHERE key = 'schema_version'").get()) throw new WomError('internal');
+    if (!create && db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value !== String(migrations.length)) {
+      throw new WomError('internal');
+    }
     const mode = db.prepare('PRAGMA journal_mode = WAL').get();
     if (mode?.journal_mode !== 'wal') throw new WomError('internal');
     db.exec('PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
-    migrate(db);
+    if (create) migrate(db);
     privateSidecars(path);
     return sqliteStore(db, path);
   } catch {

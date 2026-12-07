@@ -8,7 +8,7 @@ import {
 } from '@wom/contract';
 import { LANDING_CONTENT_TYPE, landingContentSecurityPolicy, renderLandingPage } from '@wom/contract';
 import { FIXTURE_SNAPSHOT } from '@wom/contract/fixtures';
-import { cliError, cliOK, cliValue, FULL, FULL_FLAGS, httpValue, MODEL, readReviews } from '../support/data.ts';
+import { cliError, cliOK, cliValue, REVIEW, SUBMIT_STDIN, httpValue, MODEL, readReviews } from '../support/data.ts';
 import { http } from '../support/http.ts';
 import { assertServerInfo, assertToolList, object, REQUEST_OPTIONS, stdio, toolOutput } from '../support/mcp.ts';
 import { cli, service } from '../support/process.ts';
@@ -58,9 +58,9 @@ export async function e1(box: Sandbox): Promise<void> {
   assert.equal(status.token_stored, false);
   assert.equal(status.service, null);
   assert.equal(status.catalog_version, FIXTURE_SNAPSHOT.catalog_version);
-  assert.deepEqual(cliValue(await run('config', 'show')), { contract: 1, url: null, url_source: 'none' });
+  assert.deepEqual(cliValue(await run('config', 'show')), { contract: 2, url: null, url_source: 'none' });
   cliError(await run('reviews', '--model', MODEL), 'service_not_configured');
-  cliError(await run('submit', ...FULL_FLAGS), 'service_not_configured');
+  cliError(await cli(box, [...SUBMIT_STDIN], { preload, env: { E2E_NETWORK_LOG: attempts }, stdin: JSON.stringify(REVIEW) }), 'service_not_configured');
   assert.equal(readFileSync(attempts, 'utf8'), '', 'Offline commands must not attempt networking');
 }
 
@@ -78,7 +78,7 @@ export async function e2(box: Sandbox): Promise<void> {
     cliOK(await cli(box, benchmarkFlags), BenchmarksOutput));
   assert.deepEqual(toolOutput(await call(TOOL_NAMES[2]!, { model: MODEL }), ErrorBody, 'service_not_configured'),
     { error: 'service_not_configured' });
-  assert.deepEqual(toolOutput(await call(TOOL_NAMES[3]!, FULL), ErrorBody, 'service_not_configured'),
+  assert.deepEqual(toolOutput(await call(TOOL_NAMES[3]!, REVIEW), ErrorBody, 'service_not_configured'),
     { error: 'service_not_configured' });
   await client.close();
 }
@@ -96,7 +96,7 @@ export async function e3(box: Sandbox): Promise<void> {
     assert.equal(page.headers['content-security-policy'],
       landingContentSecurityPolicy(createHash('sha256').update(style).digest('base64')));
   }
-  assert.deepEqual([status.registration, status.identity_modes, status.min_groups], ['open', ['anonymous', 'invite'], 5]);
+  assert.deepEqual([status.registration, status.identity_modes], ['open', ['anonymous', 'invite']]);
   for (const path of ['/v1/snapshot', '/v1/vocab']) {
     const reply = await http(box, server.origin, path);
     assert.equal(reply.headers['cache-control'], 'public, max-age=3600');
@@ -106,9 +106,11 @@ export async function e3(box: Sandbox): Promise<void> {
   }
   const result = await readReviews(box, server, reviewsPath);
   assert.equal(result.scope, 'all');
-  const { evidence, groups, reviews, stats } = result.summary;
-  assert.deepEqual({ evidence, groups, reviews, stats }, { evidence: 'none', groups: '0', reviews: '0', stats: null });
-  assert.deepEqual(result.breakdown, []);
+  const { reviews, reporters, invited_groups, overall, newest_review_month } = result.summary;
+  assert.deepEqual([reviews, reporters, invited_groups, overall, newest_review_month], [0, 0, 0, null, null]);
+  assert.deepEqual(result.by_reviewer_model, []);
+  assert.deepEqual(result.reviews, []);
+  assert.equal(result.next_offset, null);
 }
 
 export function realSnapshot(): Snapshot {

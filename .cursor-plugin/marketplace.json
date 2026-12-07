@@ -7,7 +7,7 @@
     {
       "name": "word-of-model",
       "source": "./integrations/cursor",
-      "description": "AI model and coding harness catalog, benchmarks, and delegation reviews."
+      "description": "AI model and coding harness catalog, benchmarks, and public model reviews."
     }
   ]
 }
