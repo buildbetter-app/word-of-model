@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "catalog_version": "2026-12-07.1",
+  "catalog_version": "2026-12-08.1",
   "sources": [
     {
       "id": "models-dev",
       "url": "https://github.com/anomalyco/models.dev",
       "licence": "MIT",
-      "retrieved_on": "2026-12-07",
-      "revision": "4eebead2a427eb47d7bd4b20478b0e1294c516f70febb7c9ef3a5ba220129eda",
+      "retrieved_on": "2026-12-08",
+      "revision": "96eee30b1453b4410baf9dae13db9c1755fbbd5d73945cc77af47420657a36cc",
       "records_used": 180,
       "records_skipped": 68
     },
@@ -15,7 +15,7 @@
       "id": "registry",
       "url": "https://github.com/buildbetter-app/word-of-model",
       "licence": "MIT",
-      "retrieved_on": "2026-12-07",
+      "retrieved_on": "2026-12-08",
       "revision": "62d81b35a8ddc2735c38653eb85cb2c9d0f75509784e70a4dc810ed69166c299",
       "records_used": 217,
       "records_skipped": 1
@@ -24,8 +24,8 @@
       "id": "terminal-bench",
       "url": "https://github.com/harbor-framework/terminal-bench",
       "licence": "Apache-2.0",
-      "retrieved_on": "2026-12-07",
-      "revision": "e96212a4585c24aaf0fad2f4b6018e9864d16fdf",
+      "retrieved_on": "2026-12-08",
+      "revision": "9e0eb83d84c68ae926184f8922112411b15c7692",
       "records_used": 58,
       "records_skipped": 20
     }
@@ -926,10 +926,10 @@
       "tool_call": true,
       "open_weights": false,
       "usd_per_mtok": {
-        "input": 1.5,
-        "output": 4.5,
-        "cache_read": 0.075,
-        "cache_write": 1.875
+        "input": 1.413,
+        "output": 4.24,
+        "cache_read": 0.071,
+        "cache_write": 1.767
       },
       "source": "models-dev"
     },
