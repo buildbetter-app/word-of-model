@@ -1,21 +1,21 @@
 {
   "schema_version": 1,
-  "catalog_version": "2026-12-07.1",
+  "catalog_version": "2026-12-14.1",
   "sources": [
     {
       "id": "models-dev",
       "url": "https://github.com/anomalyco/models.dev",
       "licence": "MIT",
-      "retrieved_on": "2026-12-07",
-      "revision": "4eebead2a427eb47d7bd4b20478b0e1294c516f70febb7c9ef3a5ba220129eda",
-      "records_used": 180,
-      "records_skipped": 68
+      "retrieved_on": "2026-12-14",
+      "revision": "cf59d14a25de7cecffb584364d982af0ce1d8f2445898b03de64d08aad3e34c0",
+      "records_used": 174,
+      "records_skipped": 73
     },
     {
       "id": "registry",
       "url": "https://github.com/buildbetter-app/word-of-model",
       "licence": "MIT",
-      "retrieved_on": "2026-12-07",
+      "retrieved_on": "2026-12-14",
       "revision": "62d81b35a8ddc2735c38653eb85cb2c9d0f75509784e70a4dc810ed69166c299",
       "records_used": 217,
       "records_skipped": 1
@@ -24,10 +24,10 @@
       "id": "terminal-bench",
       "url": "https://github.com/harbor-framework/terminal-bench",
       "licence": "Apache-2.0",
-      "retrieved_on": "2026-12-07",
-      "revision": "e96212a4585c24aaf0fad2f4b6018e9864d16fdf",
+      "retrieved_on": "2026-12-14",
+      "revision": "88963f6ff31d365c85fc2113b1372292f15c339e",
       "records_used": 58,
-      "records_skipped": 20
+      "records_skipped": 22
     }
   ],
   "labs": [
@@ -801,10 +801,10 @@
       "tool_call": true,
       "open_weights": false,
       "usd_per_mtok": {
-        "input": 0.4,
-        "output": 1.6,
-        "cache_read": 0.08,
-        "cache_write": 0.5
+        "input": 0.276,
+        "output": 1.101,
+        "cache_read": 0.056,
+        "cache_write": 0.344
       },
       "source": "models-dev"
     },
@@ -831,10 +831,10 @@
       "tool_call": true,
       "open_weights": false,
       "usd_per_mtok": {
-        "input": 0.15,
-        "output": 0.47,
-        "cache_read": 0.016,
-        "cache_write": 0.2
+        "input": 0.113,
+        "output": 0.382,
+        "cache_read": 0.014,
+        "cache_write": 0.177
       },
       "source": "models-dev"
     },
@@ -926,10 +926,10 @@
       "tool_call": true,
       "open_weights": false,
       "usd_per_mtok": {
-        "input": 1.5,
-        "output": 4.5,
-        "cache_read": 0.075,
-        "cache_write": 1.875
+        "input": 1.413,
+        "output": 4.24,
+        "cache_read": 0.071,
+        "cache_write": 1.767
       },
       "source": "models-dev"
     },
@@ -3434,7 +3434,7 @@
       "id": "openai/gpt-5",
       "lab": "openai",
       "aliases": [],
-      "status": "deprecated",
+      "status": "withdrawn",
       "release_date": "2025-08-07",
       "knowledge_cutoff": "2024-09-30",
       "context_tokens": 400000,
@@ -3464,7 +3464,7 @@
       "id": "openai/gpt-5-mini",
       "lab": "openai",
       "aliases": [],
-      "status": "deprecated",
+      "status": "withdrawn",
       "release_date": "2025-08-07",
       "knowledge_cutoff": "2024-05-31",
       "context_tokens": 400000,
@@ -3494,7 +3494,7 @@
       "id": "openai/gpt-5-nano",
       "lab": "openai",
       "aliases": [],
-      "status": "deprecated",
+      "status": "withdrawn",
       "release_date": "2025-08-07",
       "knowledge_cutoff": "2024-05-31",
       "context_tokens": 400000,
@@ -3524,7 +3524,7 @@
       "id": "openai/gpt-5-pro",
       "lab": "openai",
       "aliases": [],
-      "status": "deprecated",
+      "status": "withdrawn",
       "release_date": "2025-10-06",
       "knowledge_cutoff": "2024-09-30",
       "context_tokens": 400000,
@@ -4314,7 +4314,7 @@
       "id": "openai/o3",
       "lab": "openai",
       "aliases": [],
-      "status": "deprecated",
+      "status": "withdrawn",
       "release_date": "2025-04-16",
       "knowledge_cutoff": "2024-06",
       "context_tokens": 200000,
@@ -4344,7 +4344,7 @@
       "id": "openai/o3-pro",
       "lab": "openai",
       "aliases": [],
-      "status": "deprecated",
+      "status": "withdrawn",
       "release_date": "2025-06-10",
       "knowledge_cutoff": "2024-06",
       "context_tokens": 200000,
@@ -4987,7 +4987,7 @@
       "lab": "zhipuai",
       "aliases": [],
       "status": "active",
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "knowledge_cutoff": null,
       "context_tokens": 1000000,
       "max_output_tokens": 131072,
@@ -5166,7 +5166,7 @@
       "lab": "zhipuai",
       "aliases": [],
       "status": "active",
-      "release_date": "2026-04-01",
+      "release_date": "2026-04-02",
       "knowledge_cutoff": null,
       "context_tokens": 202752,
       "max_output_tokens": 131072,
